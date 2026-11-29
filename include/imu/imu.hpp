@@ -26,19 +26,19 @@ namespace IMU{
     class ImuBuffer{
     public:
 
-        ImuBuffer();
-        // ~ImuBuffer();   // destructor to clear the buffer???
-
-        // Absolute orientation from the latest imu reading, as a pose (rotation only, translation is zero)
+        // Convert raw imu data to Pose.Quaternion
         std::optional<Pose> 
         imu2transform(const std::shared_ptr<dai::IMUData>& imu_reading);
+
+        // Restart buffer
+        void clear() { imu_hist.clear(); }
     
     private:
 
         // a buffer of k imu readings
         std::deque<ImuData> imu_hist;
 
-        // Push every packet of an imu message onto the buffer
+        // Convert raw imu data to struct ImuData and store in buffer of kMaxReadings
         void _push(const std::shared_ptr<dai::IMUData>& imu_reading);
     };
 

@@ -8,16 +8,11 @@
 
 namespace IMU{
 
-    // Constructor
-    ImuBuffer::ImuBuffer(){}
-
-    // // Destructor
-    // ImuBuffer::~ImuBuffer() {
-    //     // Cleanup code here (if needed)
-    // }
-
-
-
+    /**
+     * Convert raw imu data to struct ImuData and store in buffer of kMaxReadings
+     * 
+     * @param imu_reading: pointer to imu reading from device
+     */
     void ImuBuffer::_push(const std::shared_ptr<dai::IMUData>& imu_reading){
 
         for(const auto& pkt : imu_reading->packets) {
@@ -31,7 +26,7 @@ namespace IMU{
             IMU::ImuData imu;
 
             // Each sensor has its own timestamp; use the accelerometer's as the sample time
-            imu.t = std::chrono::duration<double>(acceloroMeter.getTimestampDevice().time_since_epoch()).count();
+            imu.time = std::chrono::duration<double>(acceloroMeter.getTimestampDevice().time_since_epoch()).count();
 
             imu.i = rotationVector.i;
             imu.j = rotationVector.j;
@@ -53,16 +48,14 @@ namespace IMU{
                 imu_hist.pop_front();
             }
         }
-
-        // // Print the latest IMU sample at most once per second.
-        // std::cout << "Accelerometer timestamp: " << acceleroTs.time_since_epoch().count() << std::endl;
-        // std::cout << "Latency [ms]: " << timeDeltaToMilliS(std::chrono::steady_clock::now() - acceleroValues.getTimestamp()) << std::endl;
-        // std::cout << "Accelerometer [m/s^2]: x: " << acceleroValues.x << " y: " << acceleroValues.y << " z: " << acceleroValues.z << std::endl;
-
-        // std::cout << "Gyroscope timestamp: " << gyroTs.time_since_epoch().count() << std::endl;
-        // std::cout << "Gyroscope [rad/s]: x: " << gyroValues.x << " y: " << gyroValues.y << " z: " << gyroValues.z << std::endl;
     }
 
+    /**
+     * Convert raw imu data to Pose.Quaternion
+     * 
+     * @param imu_reading: pointer to imu reading from device
+     * @return a Pose in TMU format with populated quaternion, translation to-be-filled
+     */
     std::optional<Pose> 
     ImuBuffer::imu2transform(const std::shared_ptr<dai::IMUData>& imu_reading){
 
