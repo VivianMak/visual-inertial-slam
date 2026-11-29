@@ -2,6 +2,7 @@
 
 #include <deque>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "depthai/depthai.hpp"
@@ -54,6 +55,9 @@ private:
 
     // Current position (global frame)
     IMU::Transform current_pose = {0.0, Eigen::Matrix4d::Identity()};
+
+    // Previous absolute imu orientation, used to get the relative motion between frames
+    std::optional<IMU::Transform> prev_imu;
 
 
     // IMU NODE ~~~~~~~~~~~~~~~

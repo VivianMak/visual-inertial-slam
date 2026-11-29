@@ -118,14 +118,23 @@ void SLAM::run() {
         }
         if(!latest) continue;
 
-        IMU::Transform temp = *latest;
+        // Absolute orientation of the imu in its world frame
+        IMU::Transform imu_now = *latest;
+
+        // First reading: nothing to compare against, so delta is identity and the pose starts at identity
+        if(!prev_imu) prev_imu = imu_now;
+
+        // Relative motion since the last frame: T_delta = T_prev^-1 * T_now
+        IMU::Transform delta { .t = imu_now.t };
+        delta.trans_mat = prev_imu->trans_mat.inverse() * imu_now.trans_mat;
+        prev_imu = imu_now;
 
         // store this in case
-        transformation_history.push_back(temp);
+        transformation_history.push_back(delta);
 
         // Update the current pose in the global frame by multiplying the relative transition matrix
-        current_pose.trans_mat = current_pose.trans_mat * temp.trans_mat;
-        current_pose.t = temp.t;
+        current_pose.trans_mat = current_pose.trans_mat * delta.trans_mat;
+        current_pose.t = delta.t;
 
         pose_history.push_back(current_pose);
 

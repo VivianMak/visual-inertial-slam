@@ -67,7 +67,7 @@ namespace IMU{
     ImuBuffer::imu2transform(const std::shared_ptr<dai::IMUData>& imu_reading){
 
         // Check empty pointer to imu data
-        if(imu_reading == nullptr) std::nullopt;
+        if(imu_reading == nullptr) return std::nullopt;
 
         // add to buffer kept within imu class
         _push(imu_reading);
