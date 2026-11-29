@@ -14,6 +14,12 @@ add_library(types INTERFACE)
 target_include_directories(types INTERFACE include)
 target_link_libraries(types INTERFACE Eigen3::Eigen)
 
+
+# # Shared headers + third-party deps. Link this instead of repeating the list.
+# add_library(slam_common INTERFACE)
+# target_include_directories(slam_common INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+# target_link_libraries(slam_common INTERFACE Eigen3::Eigen depthai::core)
+
 # UTILS ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~`
 
 # Testing connection to cameara
