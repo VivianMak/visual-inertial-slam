@@ -63,7 +63,7 @@ namespace IMU{
         // std::cout << "Gyroscope [rad/s]: x: " << gyroValues.x << " y: " << gyroValues.y << " z: " << gyroValues.z << std::endl;
     }
 
-    std::optional<IMU::Transform> 
+    std::optional<Pose> 
     ImuBuffer::imu2transform(const std::shared_ptr<dai::IMUData>& imu_reading){
 
         // Check empty pointer to imu data
@@ -76,21 +76,18 @@ namespace IMU{
         // Get latest reading
         const ImuData& latest = imu_hist.back();
 
-        // Create empty transformation matrix
-        IMU::Transform T { .t = latest.t}; // derefernce imu reading pointer 
+        // Rotation only (normalized so it is a valid rotation), translation stays zero
+        Pose pose {
+            .time = latest.t,
+            .q = Eigen::Quaterniond(
+                latest.real, 
+                latest.i, 
+                latest.j, 
+                latest.k
+            ).normalized(),
+        };
 
-        // Get rotation matrix
-        Eigen::Matrix3d R = Eigen::Quaterniond(
-            latest.real, 
-            latest.i, 
-            latest.j, 
-            latest.k
-        ).toRotationMatrix();
-
-        // Update only rotation component - .block<rows, cols>(start_row, start_col)
-        T.trans_mat.block<3, 3>(0, 0) = R;
-
-        return T;
+        return pose;
     }
 
 } // namespace IMU

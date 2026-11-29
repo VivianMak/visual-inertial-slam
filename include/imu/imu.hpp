@@ -8,6 +8,8 @@
 #include <Eigen/Dense>
 #include "depthai/depthai.hpp"
 
+#include "types.hpp"
+
 namespace IMU{
 
     // Number of most recent readings kept in the buffer
@@ -20,11 +22,6 @@ namespace IMU{
         float gx, gy, gz;         // rad/s, gyroscope
     };
 
-    struct Transform{
-        double t;
-        Eigen::Matrix4d trans_mat = Eigen::Matrix4d::Identity();
-    };
-
 
     class ImuBuffer{
     public:
@@ -32,8 +29,8 @@ namespace IMU{
         ImuBuffer();
         // ~ImuBuffer();   // destructor to clear the buffer???
 
-        // Build a 4x4 transform from one imu reading (rotation only, translation is zero)
-        std::optional<IMU::Transform> 
+        // Absolute orientation from the latest imu reading, as a pose (rotation only, translation is zero)
+        std::optional<Pose> 
         imu2transform(const std::shared_ptr<dai::IMUData>& imu_reading);
     
     private:

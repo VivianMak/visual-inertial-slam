@@ -9,6 +9,11 @@ find_package(Eigen3 REQUIRED)
 find_package(depthai CONFIG REQUIRED)
 find_package(OpenCV REQUIRED)
 
+# TYPES (shared structs)
+add_library(types INTERFACE)
+target_include_directories(types INTERFACE include)
+target_link_libraries(types INTERFACE Eigen3::Eigen)
+
 # UTILS ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~`
 
 # Testing connection to cameara
@@ -39,6 +44,7 @@ target_link_libraries(orb_video PRIVATE ${OpenCV_LIBS})
 add_library(imu_lib src/imu/imu.cpp)
 target_include_directories(imu_lib PUBLIC include)
 target_link_libraries(imu_lib PUBLIC 
+    types
     depthai::core 
     Eigen3::Eigen
 )
@@ -48,6 +54,7 @@ add_library(slam_lib src/slam/slam.cpp)
 target_include_directories(slam_lib PUBLIC include)
 target_link_libraries(slam_lib
     PUBLIC
+    types
     imu_lib 
     depthai::core 
     Eigen3::Eigen

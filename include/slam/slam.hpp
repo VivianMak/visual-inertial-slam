@@ -8,6 +8,7 @@
 #include "depthai/depthai.hpp"
 #include <Eigen/Dense>
 
+#include "types.hpp"
 #include "imu/imu.hpp"
 
 class SLAM{
@@ -48,16 +49,16 @@ private:
     // GLOBAL VARIABLES ~~~~~~~~~~~~~~~
 
     // History of pose (global frame)
-    std::vector<IMU::Transform> pose_history;
+    std::vector<Pose> pose_history;
 
     // History of transforms (relative) -- incase we need this
-    std::vector<IMU::Transform> transformation_history;
+    std::vector<Transform> transformation_history;
 
     // Current position (global frame)
-    IMU::Transform current_pose = {0.0, Eigen::Matrix4d::Identity()};
+    Pose current_pose;
 
     // Previous absolute imu orientation, used to get the relative motion between frames
-    std::optional<IMU::Transform> prev_imu;
+    std::optional<Pose> prev_imu;
 
 
     // IMU NODE ~~~~~~~~~~~~~~~
@@ -82,7 +83,7 @@ private:
 
 
     // TEMPORARY: print a transform's time and 4x4 matrix
-    static void printMat(const IMU::Transform& mat);
+    static void printMat(const Pose& mat);
 
 
 }; // class SLAM

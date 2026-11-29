@@ -2,7 +2,9 @@
 
 
 
-Readings 
+Readings from this [commit](https://github.com/VivianMak/visual-inertial-slam/commit/6f940a27bfc122b2555476bc798a7add6034d011)
+
+First lay the camera on a flat surface and record the imu reading for the following orientations
 
 ```
 flat on table:
@@ -29,5 +31,11 @@ upside down:
   [  0.4139  -0.0180   0.9102   0.0000]
   [  0.0000   0.0000   0.0000   1.0000]
 
-
 ```
+
+
+
+## Resources
+
+- https://en.wikipedia.org/wiki/Rodrigues%27_rotation_formula
+- see vivians notebook

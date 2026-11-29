@@ -78,13 +78,13 @@ void SLAM::init(){
 /**
  * TEMPOROARY
  */
-void SLAM::printMat(const IMU::Transform& mat) {
+void SLAM::printMat(const Pose& mat) {
 
     // print time
-    std::println("t = {:.3f} s", mat.t);
+    std::println("t = {:.3f} s", mat.time);
 
     // print full 4x4, fixed width so columns line up
-    const auto& m = mat.trans_mat;
+    const Eigen::Matrix4d m = mat.toIsometry().matrix();
     for (int r = 0; r < 4; ++r) {
         std::println("  [{:8.4f} {:8.4f} {:8.4f} {:8.4f}]", m(r, 0), m(r, 1), m(r, 2), m(r, 3));
     }
@@ -109,7 +109,7 @@ void SLAM::run() {
 
         // Get transformation via imu
         // Drain every imu message that arrived since the last frame (~3 at 100 Hz imu / 30 fps)
-        std::optional<IMU::Transform> latest;
+        std::optional<Pose> latest;
 
         for(const std::shared_ptr<dai::IMUData>& imu_data : imu_queue->tryGetAll<dai::IMUData>()) {
 
@@ -119,22 +119,22 @@ void SLAM::run() {
         if(!latest) continue;
 
         // Absolute orientation of the imu in its world frame
-        IMU::Transform imu_now = *latest;
+        Pose imu_now = *latest;
 
         // First reading: nothing to compare against, so delta is identity and the pose starts at identity
         if(!prev_imu) prev_imu = imu_now;
 
         // Relative motion since the last frame: T_delta = T_prev^-1 * T_now
-        IMU::Transform delta { .t = imu_now.t };
-        delta.trans_mat = prev_imu->trans_mat.inverse() * imu_now.trans_mat;
+        Transform delta { .time = imu_now.time };
+        delta.trans_mat = prev_imu->toIsometry().inverse() * imu_now.toIsometry();
         prev_imu = imu_now;
 
         // store this in case
         transformation_history.push_back(delta);
 
         // Update the current pose in the global frame by multiplying the relative transition matrix
-        current_pose.trans_mat = current_pose.trans_mat * delta.trans_mat;
-        current_pose.t = delta.t;
+        // (fromIsometry re-normalizes the rotation so it doesn't drift)
+        current_pose = Pose::fromIsometry(delta.time, current_pose.toIsometry() * delta.trans_mat);
 
         pose_history.push_back(current_pose);
 
