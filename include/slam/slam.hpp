@@ -58,8 +58,9 @@ private:
 
     // IMU NODE ~~~~~~~~~~~~~~~
 
-    // Rolling buffer of imu readings
-    IMU::ImuBuffer imu_hist;
+    // Instance of the IMU Class 
+    // keeps trakc of rolling buffer of imu readings
+    IMU::ImuBuffer ImuBuffer;
 
     // FEATURE MATCHING NODE  ~~~~~~~~~~~~~~~
 

@@ -71,7 +71,7 @@ void SLAM::init_device() {
  * Initalize other classes of the pipeline
  */
 void SLAM::init(){
-    // Nothing yet -- imu_hist is a member now
+    // Nothing yet -- ImuBuffer is a member now
 }
 
 /**
@@ -113,7 +113,7 @@ void SLAM::run() {
         for(const std::shared_ptr<dai::IMUData>& imu_data : imu_queue->tryGetAll<dai::IMUData>()) {
 
             // convert the imu into a 4x4 transformation matrix directly
-            latest = imu_hist.imu2transform(imu_data);
+            latest = ImuBuffer.imu2transform(imu_data);
         }
         if(!latest) continue;
 

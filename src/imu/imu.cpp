@@ -1,4 +1,5 @@
 #include <chrono>
+#include <optional>
 
 #include <Eigen/Dense>
 #include "depthai/depthai.hpp"
@@ -7,12 +8,19 @@
 
 namespace IMU{
 
-    void pushImuData(const std::shared_ptr<dai::IMUData>& imu_data, std::deque<ImuData>& buffer){
+    // Constructor
+    ImuBuffer::ImuBuffer(){}
 
-        // Check empty imu data
-        if(imu_data == nullptr) return;
+    // // Destructor
+    // ImuBuffer::~ImuBuffer() {
+    //     // Cleanup code here (if needed)
+    // }
 
-        for(const auto& pkt : imu_data->packets) {
+
+
+    void ImuBuffer::_push(const std::shared_ptr<dai::IMUData>& imu_reading){
+
+        for(const auto& pkt : imu_reading->packets) {
 
             // Get packets of imu data
             const auto& rotationVector = pkt.rotationVector;
@@ -38,11 +46,11 @@ namespace IMU{
             imu.gy = gyroscope.y;
             imu.gz = gyroscope.z;
 
-            buffer.push_back(imu);
+            imu_hist.push_back(imu);
 
             // Drop the oldest readings past the limit
-            while(buffer.size() > kMaxReadings) {
-                buffer.pop_front();
+            while(imu_hist.size() > kMaxReadings) {
+                imu_hist.pop_front();
             }
         }
 
@@ -55,39 +63,34 @@ namespace IMU{
         // std::cout << "Gyroscope [rad/s]: x: " << gyroValues.x << " y: " << gyroValues.y << " z: " << gyroValues.z << std::endl;
     }
 
-    IMU::Transform imu2transform(const ImuData& imu){
+    std::optional<IMU::Transform> 
+    ImuBuffer::imu2transform(const std::shared_ptr<dai::IMUData>& imu_reading){
 
-        IMU::Transform trans;
-        trans.t = imu.t;
+        // Check empty pointer to imu data
+        if(imu_reading == nullptr) std::nullopt;
+
+        // add to buffer kept within imu class
+        _push(imu_reading);
+        if(imu_hist.empty()) return std::nullopt;
+
+        // Get latest reading
+        const ImuData& latest = imu_hist.back();
+
+        // Create empty transformation matrix
+        IMU::Transform T { .t = latest.t}; // derefernce imu reading pointer 
 
         // Get rotation matrix
         Eigen::Matrix3d R = Eigen::Quaterniond(
-            imu.real, imu.i, imu.j, imu.k
+            latest.real, 
+            latest.i, 
+            latest.j, 
+            latest.k
         ).toRotationMatrix();
 
-        // Place rotation in the top-left of a 4x4, translation left at zero
-        trans.trans_mat = Eigen::Matrix4d::Identity();
-        trans.trans_mat.block<3, 3>(0, 0) = R;
+        // Update only rotation component - .block<rows, cols>(start_row, start_col)
+        T.trans_mat.block<3, 3>(0, 0) = R;
 
-        return trans;
+        return T;
     }
 
 } // namespace IMU
-
-
-
-    // std::tuple<double, double, double> quaternionToEulerXYZ(float i, float j, float k, float real) {
-    //     const double sinrCosp = 2.0 * (real * i + j * k);
-    //     const double cosrCosp = 1.0 - 2.0 * (i * i + j * j);
-    //     const double x = std::atan2(sinrCosp, cosrCosp) * 180.0 / kPi;
-
-    //     double sinp = 2.0 * (real * j - k * i);
-    //     sinp = std::clamp(sinp, -1.0, 1.0);
-    //     const double y = std::asin(sinp) * 180.0 / kPi;
-
-    //     const double sinyCosp = 2.0 * (real * k + i * j);
-    //     const double cosyCosp = 1.0 - 2.0 * (j * j + k * k);
-    //     const double z = std::atan2(sinyCosp, cosyCosp) * 180.0 / kPi;
-
-    //     return {x, y, z};
-    // }
