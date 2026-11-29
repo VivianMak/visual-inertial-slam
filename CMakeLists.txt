@@ -61,3 +61,7 @@ target_link_libraries(slam PRIVATE
     slam_lib 
     imu_lib
 )
+
+# TESTS ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+enable_testing()
+add_subdirectory(tests)
