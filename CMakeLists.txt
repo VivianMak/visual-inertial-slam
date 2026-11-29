@@ -35,20 +35,20 @@ target_compile_features(orb_video PRIVATE cxx_std_17)
 target_include_directories(orb_video PRIVATE ${OpenCV_INCLUDE_DIRS})
 target_link_libraries(orb_video PRIVATE ${OpenCV_LIBS})
 
-# IMU NODE
-add_library(imu_lib src/imu/imu.cpp)
-target_include_directories(imu_lib PUBLIC include)
-target_link_libraries(imu_lib PUBLIC 
-    depthai::core 
-    Eigen3::Eigen
-)
+# # IMU NODE
+# add_library(imu_lib src/imu/imu.cpp)
+# target_include_directories(imu_lib PUBLIC include)
+# target_link_libraries(imu_lib PUBLIC 
+#     depthai::core 
+#     Eigen3::Eigen
+# )
 
 # SLAM NODE
 add_library(slam_lib src/slam/slam.cpp)
 target_include_directories(slam_lib PUBLIC include)
 target_link_libraries(slam_lib
     PUBLIC
-    imu_lib 
+    # imu_lib 
     depthai::core 
     Eigen3::Eigen
     PRIVATE 
@@ -57,4 +57,7 @@ target_link_libraries(slam_lib
 
 # MAIN EXECUTABLE (./slam)
 add_executable(slam src/main.cpp)
-target_link_libraries(slam PRIVATE slam_lib imu_lib)
+target_link_libraries(slam PRIVATE 
+    slam_lib 
+    # imu_lib
+)
