@@ -4,24 +4,21 @@ project(visual_inertial_slam CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 
+# Relavant packages
+find_package(Eigen3 REQUIRED)
 find_package(depthai CONFIG REQUIRED)
 find_package(OpenCV REQUIRED)
 
+# UTILS ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~`
 
-# Testing connection to camear
+# Testing connection to cameara
 add_executable(camera utils/camera.cpp)
 target_link_libraries(camera PRIVATE depthai::core ${OpenCV_LIBS})
 
 add_executable(camera_raw utils/camera_raw.cpp)
 target_link_libraries(camera_raw PRIVATE depthai::core ${OpenCV_LIBS})
 
-# ORB feature matching
-find_package(OpenCV REQUIRED)
-
-add_executable(orb_video src/features/orb_video.cpp)
-target_compile_features(orb_video PRIVATE cxx_std_17)
-target_include_directories(orb_video PRIVATE ${OpenCV_INCLUDE_DIRS})
-target_link_libraries(orb_video PRIVATE ${OpenCV_LIBS})
+# Record and Replaying
 add_executable(record utils/record/record.cpp)
 target_link_libraries(record PRIVATE depthai::core ${OpenCV_LIBS})
 target_compile_definitions(record PRIVATE PROJECT_ROOT="${CMAKE_SOURCE_DIR}")
@@ -30,9 +27,34 @@ add_executable(replay utils/record/replay.cpp)
 target_link_libraries(replay PRIVATE depthai::core ${OpenCV_LIBS})
 
 
-# SLAM/MAiN
-find_package(Eigen3 REQUIRED)
+# SRC CODE ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-add_executable(slam src/main.cpp src/slam/slam.cpp src/imu/imu.cpp)
-target_include_directories(slam PRIVATE include src)
-target_link_libraries(slam PRIVATE depthai::core ${OpenCV_LIBS} Eigen3::Eigen)
+# ORB NODE (Feature Matching)
+add_executable(orb_video src/features/orb_video.cpp)
+target_compile_features(orb_video PRIVATE cxx_std_17)
+target_include_directories(orb_video PRIVATE ${OpenCV_INCLUDE_DIRS})
+target_link_libraries(orb_video PRIVATE ${OpenCV_LIBS})
+
+# IMU NODE
+add_library(imu_lib src/imu/imu.cpp)
+target_include_directories(imu_lib PUBLIC include)
+target_link_libraries(imu_lib PUBLIC 
+    depthai::core 
+    Eigen3::Eigen
+)
+
+# SLAM NODE
+add_library(slam_lib src/slam/slam.cpp)
+target_include_directories(slam_lib PUBLIC include)
+target_link_libraries(slam_lib
+    PUBLIC
+    imu_lib 
+    depthai::core 
+    Eigen3::Eigen
+    PRIVATE 
+    ${OpenCV_LIBS}
+)
+
+# MAIN EXECUTABLE (./slam)
+add_executable(slam src/main.cpp)
+target_link_libraries(slam PRIVATE slam_lib imu_lib)
