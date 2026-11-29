@@ -33,18 +33,18 @@ namespace IMU{
             // Each sensor has its own timestamp; use the accelerometer's as the sample time
             imu.t = std::chrono::duration<double>(acceloroMeter.getTimestampDevice().time_since_epoch()).count();
 
-            imu.i    = rotationVector.i;
-            imu.j    = rotationVector.j;
-            imu.k    = rotationVector.k;
+            imu.i = rotationVector.i;
+            imu.j = rotationVector.j;
+            imu.k = rotationVector.k;
             imu.real = rotationVector.real;
 
-            imu.ax = acceloroMeter.x;
-            imu.ay = acceloroMeter.y;
-            imu.az = acceloroMeter.z;
+            // imu.ax = acceloroMeter.x;
+            // imu.ay = acceloroMeter.y;
+            // imu.az = acceloroMeter.z;
 
-            imu.gx = gyroscope.x;
-            imu.gy = gyroscope.y;
-            imu.gz = gyroscope.z;
+            // imu.gx = gyroscope.x;
+            // imu.gy = gyroscope.y;
+            // imu.gz = gyroscope.z;
 
             imu_hist.push_back(imu);
 
@@ -78,7 +78,7 @@ namespace IMU{
 
         // Rotation only (normalized so it is a valid rotation), translation stays zero
         Pose pose {
-            .time = latest.t,
+            .time = latest.time,
             .q = Eigen::Quaterniond(
                 latest.real, 
                 latest.i, 

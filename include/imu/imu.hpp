@@ -16,10 +16,10 @@ namespace IMU{
     constexpr std::size_t kMaxReadings = 20;
 
     struct ImuData{
-        double t;                 // seconds, device clock
+        double time;                 // seconds, device clock
         float i, j, k, real;      // quaternion rotation vector
-        float ax, ay, az;         // m/s^2, accelerometer
-        float gx, gy, gz;         // rad/s, gyroscope
+        // float ax, ay, az;         // m/s^2, accelerometer
+        // float gx, gy, gz;         // rad/s, gyroscope
     };
 
 
@@ -44,27 +44,3 @@ namespace IMU{
 
     
 }
-
-
-// // include/imu/imu.hpp
-// namespace IMU {
-
-//     class ImuBuffer {
-//     public:
-//         // Append every packet in a depthai message, trim old readings
-//         void push(const std::shared_ptr<dai::IMUData>& imu_data);
-
-//         // Orientation at time t (slerp between the two nearest readings)
-//         std::optional<Eigen::Quaterniond> orientationAt(double t) const;
-
-//         // Rotation from IMU frame at t1 to IMU frame at t0
-//         std::optional<Eigen::Matrix3d> relativeRotation(double t0, double t1) const;
-
-//         bool empty() const { return buffer.empty(); }
-//         const ImuData& latest() const { return buffer.back(); }
-
-//     private:
-//         std::deque<ImuData> buffer;
-//     };
-
-// }
