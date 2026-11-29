@@ -3,7 +3,7 @@
 #include <print>
 
 #include "slam/slam.hpp"
-
+#include "imu/imu.hpp"
 
 
 int main(){

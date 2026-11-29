@@ -1,22 +1,24 @@
-#include <atomic>
-#include <csignal>
 #include <iostream>
-#include <map>
 #include <memory>
 #include <opencv2/opencv.hpp>
+#include <optional>
+#include <print>
 #include <string>
+#include <vector>
+#include <print>
 
 #include "depthai/depthai.hpp"
 
 #include "slam/slam.hpp"
 #include "imu/imu.hpp"
-#include "features/feature_matching_and_detection.h"
+// #include "features/feature_matching_and_detection.h"
+
 
 SLAM::SLAM() {}
 
 
 /* Initialize nodes from camera */
-void SLAM::init() {
+void SLAM::init_device() {
 
     // Create device and pipeline
     device = std::make_shared<dai::Device>();
@@ -40,7 +42,7 @@ void SLAM::init() {
     // IMU (https://docs.luxonis.com/software-v3/depthai/depthai-components/nodes/imu/)
 
     imu = pipeline->create<dai::node::IMU>();
-    // enable ACCELEROMETER_RAW and GYROSCOPE_RAW at 100 hz rate
+    // enable at 100 hz rate
     imu->enableIMUSensor({dai::IMUSensor::ROTATION_VECTOR, dai::IMUSensor::ACCELEROMETER_CALIBRATED, dai::IMUSensor::GYROSCOPE_CALIBRATED}, 100);
     imu->setBatchReportThreshold(1);
 
@@ -60,16 +62,42 @@ void SLAM::init() {
     mono_left_queue  = mono_left_out->createOutputQueue(2, false);
     mono_right_queue = mono_right_out->createOutputQueue(2, false);
     depth_queue = stereo->depth.createOutputQueue(2, false);
-    imu_queue = imu->out.createOutputQueue(10, false);
+    // ~100 imu msgs/s; 50 gives ~0.5 s of slack if the loop stalls, non-blocking drops oldest when full
+    imu_queue = imu->out.createOutputQueue(50, false);
 
+}
+
+/**
+ * Initalize other classes of the pipeline
+ */
+void SLAM::init(){
+    // Nothing yet -- imu_hist is a member now
+}
+
+/**
+ * TEMPOROARY
+ */
+void SLAM::printMat(const IMU::Transform& mat) {
+
+    // print time
+    std::println("t = {:.3f} s", mat.t);
+
+    // print full 4x4, fixed width so columns line up
+    const auto& m = mat.trans_mat;
+    for (int r = 0; r < 4; ++r) {
+        std::println("  [{:8.4f} {:8.4f} {:8.4f} {:8.4f}]", m(r, 0), m(r, 1), m(r, 2), m(r, 3));
+    }
 }
 
 
 /* Run loop */
 void SLAM::run() {
 
+    // // Initialize other nodes - would need to declare another variable, so maybe not
+    // SLAM::init();
+
     // Initalize and start pipeline
-    SLAM::init();
+    SLAM::init_device();
     pipeline->start();
 
     while(pipeline->isRunning()){
@@ -79,11 +107,33 @@ void SLAM::run() {
         auto depth_frame = depth_queue->get<dai::ImgFrame>();
 
         // Get transformation via imu
-        auto imu_data = imu_queue->get<dai::IMUData>();
-        IMU::pushImuData(imu_data, imu_buffer);
-        if(!imu_buffer.empty()) {
-            IMU::Transform trans = IMU::imu2transform(imu_buffer.back());
+        // Drain every imu message that arrived since the last frame (~3 at 100 Hz imu / 30 fps)
+        std::optional<IMU::Transform> latest;
+
+        for(const std::shared_ptr<dai::IMUData>& imu_data : imu_queue->tryGetAll<dai::IMUData>()) {
+
+            // convert the imu into a 4x4 transformation matrix directly
+            latest = imu_hist.imu2transform(imu_data);
         }
+        if(!latest) continue;
+
+        IMU::Transform temp = *latest;
+
+        // store this in case
+        transformation_history.push_back(temp);
+
+        // Update the current pose in the global frame by multiplying the relative transition matrix
+        current_pose.trans_mat = current_pose.trans_mat * temp.trans_mat;
+        current_pose.t = temp.t;
+
+        pose_history.push_back(current_pose);
+
+        // DEBUGGGING THE IMU NODE
+        // print the current pose and time (right now should just be deriving rotation)
+        SLAM::printMat(current_pose);
+        // print the length of pose history
+        std::println("Length of poses are: {}\n", pose_history.size());
+
 
         // CALL FEATURE DETCTION 
 
@@ -96,15 +146,12 @@ void SLAM::run() {
         // PLOT IN VISUALIZER
 
 
-
-
         // Exit condition
-        // also want to exit if we detect loop closure
-        if(cv::waitKey(1) == 'q') {
-            break;
-        }
+        // TODO: exit if we detect loop closure
     }
 
+    // Close connection to the device
     pipeline->stop();
     pipeline->wait();
+    std::println("Closed connection to luxonois device.");
 }

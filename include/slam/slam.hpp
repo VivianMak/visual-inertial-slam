@@ -50,7 +50,7 @@ private:
     std::vector<IMU::Transform> pose_history;
 
     // History of transforms (relative) -- incase we need this
-    std::vector<IMU::Transform> trans_history;
+    std::vector<IMU::Transform> transformation_history;
 
     // Current position (global frame)
     IMU::Transform current_pose = {0.0, Eigen::Matrix4d::Identity()};
