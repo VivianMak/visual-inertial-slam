@@ -55,6 +55,7 @@ void SLAM::init_device() {
     stereo->setLeftRightCheck(true);    // Better handling for occlusions:
     stereo->setSubpixel(true);          // Better accuracy for longer distance:
     stereo->setDepthAlign(dai::CameraBoardSocket::CAM_A);  // depth pixels line up with rgb
+    stereo->setOutputSize(640, 480); // match outputsize
 
 
     // Define output queues to read from
