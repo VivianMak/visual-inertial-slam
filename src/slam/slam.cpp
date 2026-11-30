@@ -78,6 +78,32 @@ void SLAM::init(){
 }
 
 /**
+ * update pose history
+ */
+void SLAM::update_pose_history(const Pose& latest, const Eigen::Vector3d& translation){
+
+    // Absolute orientation of the imu in its world frame
+    Pose imu_now = latest;
+
+    // First reading: nothing to compare against, so delta is identity and the pose starts at identity
+    if(!prev_imu) prev_imu = imu_now;
+
+    // Relative motion since the last frame: T_delta = T_prev^-1 * T_now
+    Transform delta { .time = imu_now.time };
+    delta.trans_mat = prev_imu->toIsometry().inverse() * imu_now.toIsometry();
+    prev_imu = imu_now;
+
+    // store this in case
+    transformation_history.push_back(delta);
+
+    // Update the current pose in the global frame by multiplying the relative transition matrix
+    // (fromIsometry re-normalizes the rotation so it doesn't drift)
+    current_pose = Pose::fromIsometry(delta.time, current_pose.toIsometry() * delta.trans_mat);
+
+    pose_history.push_back(current_pose);
+}
+
+/**
  * TEMPOROARY
  */
 void SLAM::printMat(const Pose& mat) {
@@ -109,38 +135,25 @@ void SLAM::run() {
         auto cam_frame = cam_queue->get<dai::ImgFrame>();
         auto depth_frame = depth_queue->get<dai::ImgFrame>();
 
-        // Get transformation via imu
-        // Drain every imu message that arrived since the last frame (~3 at 100 Hz imu / 30 fps)
+        // Get ORIENTATION via imu 
         std::optional<Pose> latest;
-
         for(const std::shared_ptr<dai::IMUData>& imu_data : imu_queue->tryGetAll<dai::IMUData>()) {
-
             // convert the imu into a 4x4 transformation matrix directly
             latest = ImuBuffer.imu2transform(imu_data);
         }
-        if(!latest) continue;
 
-        // Absolute orientation of the imu in its world frame
-        Pose imu_now = *latest;
+        // Get TRANSLATION via feature detection
+        std::optional<Eigen::Vector3d> translation;
+        // translation = feature_detection_and_matching_nodes()
+        
+        // Skip on first iteration when no features matched
+        if(!latest || !translation) continue;
 
-        // First reading: nothing to compare against, so delta is identity and the pose starts at identity
-        if(!prev_imu) prev_imu = imu_now;
+        // Update current pose and the pose / transform histories
+        update_pose_history(*latest, *translation);
 
-        // Relative motion since the last frame: T_delta = T_prev^-1 * T_now
-        Transform delta { .time = imu_now.time };
-        delta.trans_mat = prev_imu->toIsometry().inverse() * imu_now.toIsometry();
-        prev_imu = imu_now;
 
-        // store this in case
-        transformation_history.push_back(delta);
-
-        // Update the current pose in the global frame by multiplying the relative transition matrix
-        // (fromIsometry re-normalizes the rotation so it doesn't drift)
-        current_pose = Pose::fromIsometry(delta.time, current_pose.toIsometry() * delta.trans_mat);
-
-        pose_history.push_back(current_pose);
-
-        // DEBUGGGING THE IMU NODE
+        // DEBUGGGING THE IMU NODE ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~``
         // print the current pose and time (right now should just be deriving rotation)
         SLAM::printMat(current_pose);
         // print the length of pose history
@@ -156,7 +169,6 @@ void SLAM::run() {
         // }
 
         // PLOT IN VISUALIZER
-
 
         // Exit condition
         // TODO: exit if we detect loop closure

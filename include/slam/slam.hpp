@@ -62,12 +62,11 @@ private:
 
 
     // IMU NODE ~~~~~~~~~~~~~~~
-
     // Instance of the IMU Class 
-    // keeps trakc of rolling buffer of imu readings
-    IMU::ImuBuffer ImuBuffer;
+    IMU::ImuBuffer ImuBuffer;   // keeps trakc of rolling buffer of imu readings
 
     // FEATURE MATCHING NODE  ~~~~~~~~~~~~~~~
+    // Instance of FEATURES Class
 
     // VISUALIZATION NODE  ~~~~~~~~~~~~~~~
 
@@ -80,6 +79,9 @@ private:
 
     // Initalize other nodes
     void init();
+
+    // update pose history (only with imu for now)
+    void update_pose_history(const Pose& latest, const Eigen::Vector3d& translation);
 
 
     // TEMPORARY: print a transform's time and 4x4 matrix
