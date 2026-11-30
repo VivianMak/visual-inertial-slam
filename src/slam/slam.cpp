@@ -11,6 +11,8 @@
 
 #include "slam/slam.hpp"
 #include "imu/imu.hpp"
+#include "CloudPeek/PointCloudViewer.hpp"
+
 // #include "features/feature_matching_and_detection.h"
 
 

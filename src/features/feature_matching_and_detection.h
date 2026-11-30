@@ -12,6 +12,9 @@ struct Point {
     float y;
     float d;
     float z;
+    int r;
+    int g;
+    int b;
 };
 
 struct Feature {
