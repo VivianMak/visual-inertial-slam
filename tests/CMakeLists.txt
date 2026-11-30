@@ -11,7 +11,7 @@ include(GoogleTest)
 
 # Test 1
 add_executable(test_imu
-    test_imu.cpp
+    imu/test_imu.cpp
 )
 
 target_link_libraries(test_imu PRIVATE
