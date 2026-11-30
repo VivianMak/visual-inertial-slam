@@ -1,5 +1,7 @@
 # Image Processing Final: viSLAM
 
+Outline Document: https://docs.google.com/document/d/1Hz7tyRU8zlKcluSYOT_VcN5xi2gQ5nNrNfyRg7kLd4U/edit?tab=t.0
+
 ## Introduction
 
 ## Literature Review
@@ -20,6 +22,8 @@
 
 
 ## Ethical Implications
+
+Canvas Assignment: https://canvas.olin.edu/courses/1067/assignments/20927
 
 Brainstormed Themes
 - Data privacy, surveilance
