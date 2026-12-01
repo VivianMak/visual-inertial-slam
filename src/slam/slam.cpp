@@ -8,7 +8,6 @@
 #include <print>
 
 #include "depthai/depthai.hpp"
-
 #include "slam/slam.hpp"
 #include "imu/imu.hpp"
 #include "CloudPeek/PointCloudViewer.hpp"
@@ -16,7 +15,16 @@
 // #include "features/feature_matching_and_detection.h"
 
 
-SLAM::SLAM() {}
+SLAM::SLAM() {
+private:
+    double fx = 0.0;
+    double fy = 0.0;
+    double cx = 0.0;
+    double cy = 0.0;
+
+public:
+    std::vector<FramePointcloud> pointclouds;
+}
 
 
 /* Initialize nodes from camera */
@@ -48,6 +56,17 @@ void SLAM::init_device() {
     imu->enableIMUSensor({dai::IMUSensor::ROTATION_VECTOR, dai::IMUSensor::ACCELEROMETER_CALIBRATED, dai::IMUSensor::GYROSCOPE_CALIBRATED}, 100);
     imu->setBatchReportThreshold(1);
 
+    // camera calibtation get the camera
+    device = std::make_shared<dai::Device>();
+    auto calibration = device->readCalibration();
+    auto K = calibration.getCameraIntrinsics(
+        dai::CameraBoardSocket::CAM_A, 640, 480
+    );
+
+    fx = K[0][0];
+    fy = K[1][1];
+    cx = K[0][2];
+    cy = K[1][2];
 
     // STEREO DEPTH (https://docs.luxonis.com/software-v3/depthai/depthai-components/nodes/stereo_depth)
     stereo = pipeline->create<dai::node::StereoDepth>()->build(
@@ -142,9 +161,19 @@ void SLAM::run() {
             latest = ImuBuffer.imu2transform(imu_data);
         }
 
+        auto calibration = device->readCalibration();
+        auto K = calibration.getCameraIntrinsics(
+            dai::CameraBoardSocket::CAM_A, 640, 480
+        );
+
+        double fx = K[0][0];
+        double fy = K[1][1];
+        double cx = K[0][2];
+        double cy = K[1][2];
+
         // Get TRANSLATION via feature detection
         std::optional<Eigen::Vector3d> translation;
-        // translation = feature_detection_and_matching_nodes()
+        feature_matching = feature_detection_and_matching_nodes(cam_frame, depth_frame, latest)
         
         // Skip on first iteration when no features matched
         if(!latest || !translation) continue;

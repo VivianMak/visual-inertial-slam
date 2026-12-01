@@ -27,3 +27,38 @@ struct Pose {
         return { time, Eigen::Quaterniond(T.linear()).normalized(), T.translation() };
     }
 };
+
+struct FramePointcloud {
+    // IMU pose associated with this frame
+    Pose imu_pose;
+
+    // Maps local camera coordinates into the world frame; translation is in mm. 
+    Eigen::Matrix4f transformation_matrix =
+        Eigen::Matrix4f::Identity();
+
+    // Each column: X, Y, Z, R, G, B; positions in mm.
+    Eigen::Matrix<float, 6, Eigen::Dynamic>
+        untransformed_frame_pointcloud;
+
+    // previous_to_current maps previous camera points into current coordinates.
+    // Leave the first frame at identity to define the world origin.
+    void setWorldTransform(
+        const FramePointcloud& previous,
+        const Eigen::Isometry3f& previous_to_current)
+    {
+        transformation_matrix =
+            previous.transformation_matrix *
+            previous_to_current.inverse().matrix();
+    }
+
+    // Return a world-space copy; preserve local points and RGB.
+    Eigen::Matrix<float, 6, Eigen::Dynamic> worldPointCloud() const {
+        Eigen::Matrix<float, 6, Eigen::Dynamic> points =
+            untransformed_frame_pointcloud;
+        points.topRows<3>() =
+            ((transformation_matrix.block<3, 3>(0, 0) *
+              points.topRows<3>()).colwise() +
+             transformation_matrix.block<3, 1>(0, 3)).eval();
+        return points;
+    }
+};
