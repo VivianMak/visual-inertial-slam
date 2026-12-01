@@ -10,6 +10,7 @@
 
 #include "types.hpp"
 #include "imu/imu.hpp"
+#include "features/feature_matching_and_detection.h"
 
 class SLAM{
 
@@ -20,9 +21,12 @@ public:
     // Run loop
     void run();
 
+    // Local clouds plus their camera-to-world transforms.
+    std::vector<FramePointcloud> pointclouds;
+    feature_operations feature_ops;
+
 
 private:
-
     // DEVICE INITALIZATION VARIABLES ~~~~~~~~~~~~~~~
     std::shared_ptr<dai::Device> device;
     std::unique_ptr<dai::Pipeline> pipeline;
@@ -45,6 +49,8 @@ private:
     std::shared_ptr<dai::MessageQueue> mono_right_queue;
     std::shared_ptr<dai::MessageQueue> depth_queue;
     std::shared_ptr<dai::MessageQueue> imu_queue;
+
+    Eigen::Matrix3d camera_from_imu = Eigen::Matrix3d::Identity();
 
     // GLOBAL VARIABLES ~~~~~~~~~~~~~~~
 
@@ -70,7 +76,11 @@ private:
 
     // VISUALIZATION NODE  ~~~~~~~~~~~~~~~
 
-
+    // calibration parameters
+    double fx = 0.0;
+    double fy = 0.0;
+    double cx = 0.0;
+    double cy = 0.0;
 
     // FUNCTIONS BELOW
 

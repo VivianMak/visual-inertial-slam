@@ -457,6 +457,17 @@ public:
         data_updated_ = true;
     }
 
+    // Render once on the thread that created the viewer.
+    // Use setPoints() with this mode; addPoints() needs run()'s worker.
+    bool renderOnce() {
+        if (!window_ || glfwWindowShouldClose(window_)) return false;
+        glfwPollEvents();
+        processInput(window_);
+        if (glfwWindowShouldClose(window_)) return false;
+        render();
+        return true;
+    }
+
     // Main loop
     void run() {
         is_running_ = true;

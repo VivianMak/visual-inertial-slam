@@ -2,36 +2,24 @@
 #include <memory>
 #include <opencv2/opencv.hpp>
 #include <optional>
-#include <print>
 #include <string>
 #include <vector>
-#include <print>
 
 #include "depthai/depthai.hpp"
 #include "slam/slam.hpp"
 #include "imu/imu.hpp"
 #include "CloudPeek/PointCloudViewer.hpp"
 
-// #include "features/feature_matching_and_detection.h"
-
-
-SLAM::SLAM() {
-private:
-    double fx = 0.0;
-    double fy = 0.0;
-    double cx = 0.0;
-    double cy = 0.0;
-
-public:
-    std::vector<FramePointcloud> pointclouds;
-}
+#include "features/feature_matching_and_detection.h"
+SLAM::SLAM() {}
 
 
 /* Initialize nodes from camera */
 void SLAM::init_device() {
 
     // Create device and pipeline
-    device = std::make_shared<dai::Device>();
+    // device = std::make_shared<dai::Device>();  // was not connecting for me so i tried another command. 
+    device = std::make_shared<dai::Device>(dai::UsbSpeed::HIGH);
     pipeline = std::make_unique<dai::Pipeline>(device);
 
     // CAMERA (https://docs.luxonis.com/software-v3/depthai/depthai-components/nodes/camera/)
@@ -57,7 +45,6 @@ void SLAM::init_device() {
     imu->setBatchReportThreshold(1);
 
     // camera calibtation get the camera
-    device = std::make_shared<dai::Device>();
     auto calibration = device->readCalibration();
     auto K = calibration.getCameraIntrinsics(
         dai::CameraBoardSocket::CAM_A, 640, 480
@@ -128,12 +115,12 @@ void SLAM::update_pose_history(const Pose& latest, const Eigen::Vector3d& transl
 void SLAM::printMat(const Pose& mat) {
 
     // print time
-    std::println("t = {:.3f} s", mat.time);
+    std::cout << "t = " << mat.time << " s\n";
 
     // print full 4x4, fixed width so columns line up
     const Eigen::Matrix4d m = mat.toIsometry().matrix();
     for (int r = 0; r < 4; ++r) {
-        std::println("  [{:8.4f} {:8.4f} {:8.4f} {:8.4f}]", m(r, 0), m(r, 1), m(r, 2), m(r, 3));
+        std::cout << "  [" << m.row(r) << "]\n";
     }
 }
 
@@ -146,13 +133,24 @@ void SLAM::run() {
 
     // Initalize and start pipeline
     SLAM::init_device();
+    PointCloudViewer viewer(1280, 720, "World Point Cloud");
+    cv::namedWindow("Feature Matches", cv::WINDOW_NORMAL);
+    cv::resizeWindow("Feature Matches", 1280, 480);
     pipeline->start();
 
     while(pipeline->isRunning()){
+        if (!viewer.renderOnce()) break;
 
         // Read info from the node
         auto cam_frame = cam_queue->get<dai::ImgFrame>();
         auto depth_frame = depth_queue->get<dai::ImgFrame>();
+        const cv::Mat match_view =
+            feature_ops.drawFeatureMatches(cam_frame->getCvFrame());
+        cv::imshow("Feature Matches", match_view);
+        const int key = cv::waitKey(1);
+        if (key == 27 || cv::getWindowProperty(
+                "Feature Matches", cv::WND_PROP_VISIBLE) < 1) break;
+
 
         // Get ORIENTATION via imu 
         std::optional<Pose> latest;
@@ -161,50 +159,86 @@ void SLAM::run() {
             latest = ImuBuffer.imu2transform(imu_data);
         }
 
+        // for converting pixel space to real space in mm
         auto calibration = device->readCalibration();
         auto K = calibration.getCameraIntrinsics(
             dai::CameraBoardSocket::CAM_A, 640, 480
         );
+
+        // for getting camera direction from IMU.
+        const auto extrinsics = calibration.getImuToCameraExtrinsics(dai::CameraBoardSocket::CAM_A);
+        for (int r = 0; r < 3; ++r)
+            for (int c = 0; c < 3; ++c)
+                camera_from_imu(r, c) = extrinsics.at(r).at(c);
 
         double fx = K[0][0];
         double fy = K[1][1];
         double cx = K[0][2];
         double cy = K[1][2];
 
-        // Get TRANSLATION via feature detection
-        std::optional<Eigen::Vector3d> translation;
-        feature_matching = feature_detection_and_matching_nodes(cam_frame, depth_frame, latest)
-        
         // Skip on first iteration when no features matched
-        if(!latest || !translation) continue;
-
-        // Update current pose and the pose / transform histories
-        update_pose_history(*latest, *translation);
 
 
-        // DEBUGGGING THE IMU NODE ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~``
+        // DEBUGGGING THE IMU NODE ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~```
         // print the current pose and time (right now should just be deriving rotation)
         SLAM::printMat(current_pose);
         // print the length of pose history
-        std::println("Length of poses are: {}\n", pose_history.size());
-
+        std::cout << "Length of poses are: " << pose_history.size() << '\n';
 
         // CALL FEATURE DETCTION 
+        if (!latest) continue;
+        Eigen::Matrix4f transformation_matrix;
+        Eigen::Vector3f translation;
+        try {
+            auto motion = feature_ops.get_transformation_matrix(
+                cam_frame, depth_frame, latest, K, camera_from_imu);
+            transformation_matrix = motion.first;
+            translation = motion.second;
+        } catch (const MotionEstimationError& error) {
+            std::cerr << "Skipping frame: " << error.what() << '\n';
+            continue;
+        }
+        pointclouds.push_back(toFramePointCloud(cam_frame,depth_frame,latest,K, transformation_matrix));
+        
 
-        // TODO: frame_points doesn't exist yet
-        // if (frame_points.size() > 1){
-        //     // FEATURE MATCHING
-        //     feature_detection_and_matching_nodes();
-        // }
+        // Update current pose and the pose / transform histories
+        update_pose_history(*latest, translation.cast<double>());
 
         // PLOT IN VISUALIZER
+        
+        Eigen::Matrix<float, 6, Eigen::Dynamic> world = mergePointClouds(pointclouds);
+        std::cout << "Frame points: "
+                  << pointclouds.back().untransformed_frame_pointcloud.cols()
+                  << " | World points: " << world.cols() << '\n';
 
+        std::vector<Point> displayPoints;
+        displayPoints.reserve(world.cols());
+
+        for (Eigen::Index i = 0; i < world.cols(); ++i) {
+            displayPoints.push_back({
+                // Display-only +90 degree Y rotation: (x, y, z) -> (z, y, -x).
+                world(2, i) * 0.001f,
+                world(1, i) * 0.001f,
+                -world(0, i) * 0.001f,
+                static_cast<uint8_t>(world(3, i)),
+                static_cast<uint8_t>(world(4, i)),
+                static_cast<uint8_t>(world(5, i))
+            });
+        }
+
+        viewer.setPoints(displayPoints); // Replaces the old cloud.
+        if (!viewer.renderOnce()) break;
         // Exit condition
+        // temp exit condition after 100 frames
+        if (pointclouds.size() > 100) {
+            break;
+        }
         // TODO: exit if we detect loop closure
     }
 
     // Close connection to the device
     pipeline->stop();
     pipeline->wait();
-    std::println("Closed connection to luxonois device.");
+    cv::destroyWindow("Feature Matches");
+    std::cout << "Closed connection to luxonois device.\n";
 }
