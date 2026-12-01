@@ -68,12 +68,26 @@ target_link_libraries(slam_lib
     ${OpenCV_LIBS}
 )
 
+# For CloudPeek
+find_package(OpenGL REQUIRED)
+find_package(GLEW REQUIRED)
+find_package(glfw3 REQUIRED)
+find_package(Threads REQUIRED)
+
+target_link_libraries(slam_lib PRIVATE
+    OpenGL::GL
+    GLEW::GLEW
+    glfw
+    Threads::Threads
+)
+
 # MAIN EXECUTABLE (Run with ./slam)
 add_executable(slam src/main.cpp)
 target_link_libraries(slam PRIVATE 
     slam_lib 
     imu_lib
 )
+
 
 # TESTS ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # enable_testing()
