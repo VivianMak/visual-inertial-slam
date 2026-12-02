@@ -29,3 +29,13 @@ target_link_libraries(test_types PRIVATE
     types
 )
 gtest_discover_tests(test_types)
+
+# TEST LOOP CLOSURE
+add_executable(test_closure
+    test_closure.cpp
+)
+target_link_libraries(test_closure PRIVATE
+    GTest::gtest_main
+    closure_lib
+)
+gtest_discover_tests(test_closure)

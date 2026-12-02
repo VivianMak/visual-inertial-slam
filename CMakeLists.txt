@@ -9,6 +9,14 @@ find_package(Eigen3 REQUIRED)
 find_package(depthai CONFIG REQUIRED)
 find_package(OpenCV REQUIRED)
 
+# Header Only: CloudPeek, NanoFlann
+# For CloudPeek
+find_package(OpenGL REQUIRED)
+find_package(GLEW REQUIRED)
+find_package(glfw3 REQUIRED)
+find_package(Threads REQUIRED)
+
+
 # TYPES (shared structs)
 add_library(types INTERFACE)
 target_include_directories(types INTERFACE include)
@@ -68,11 +76,14 @@ target_link_libraries(slam_lib
     ${OpenCV_LIBS}
 )
 
-# For CloudPeek
-find_package(OpenGL REQUIRED)
-find_package(GLEW REQUIRED)
-find_package(glfw3 REQUIRED)
-find_package(Threads REQUIRED)
+# LOOP CLOSURE NODE
+add_library(closure_lib src/loop_closure/closure.cpp)
+target_include_directories(closure_lib PUBLIC include)
+target_link_libraries(closure_lib PUBLIC
+    types
+    Eigen3::Eigen
+    ${OpenCV_LIBS}
+)
 
 target_link_libraries(slam_lib PRIVATE
     OpenGL::GL
