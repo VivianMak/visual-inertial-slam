@@ -40,11 +40,11 @@ target_link_libraries(replay PRIVATE depthai::core ${OpenCV_LIBS})
 
 # SRC CODE ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-# ORB NODE (Feature Matching)
-add_executable(orb_video src/features/orb_video.cpp)
-target_compile_features(orb_video PRIVATE cxx_std_17)
-target_include_directories(orb_video PRIVATE ${OpenCV_INCLUDE_DIRS})
-target_link_libraries(orb_video PRIVATE ${OpenCV_LIBS})
+# # ORB NODE (Feature Matching)
+# add_executable(orb_video src/features/orb_video.cpp)
+# target_compile_features(orb_video PRIVATE cxx_std_17)
+# target_include_directories(orb_video PRIVATE ${OpenCV_INCLUDE_DIRS})
+# target_link_libraries(orb_video PRIVATE ${OpenCV_LIBS})
 
 # IMU NODE
 add_library(imu_lib src/imu/imu.cpp)
@@ -90,5 +90,5 @@ target_link_libraries(slam PRIVATE
 
 
 # TESTS ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# enable_testing()
-# add_subdirectory(tests)
+enable_testing()
+add_subdirectory(tests)

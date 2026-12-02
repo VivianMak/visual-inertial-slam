@@ -9,15 +9,23 @@ FetchContent_MakeAvailable(googletest)
 
 include(GoogleTest)
 
-# Test 1
+# TEST IMU
 add_executable(test_imu
     imu/test_imu.cpp
 )
-
 target_link_libraries(test_imu PRIVATE
     GTest::gtest_main
     imu_lib
     slam_lib
 )
-
 gtest_discover_tests(test_imu)
+
+# TEST TYPES
+add_executable(test_types
+    test_types.cpp
+)
+target_link_libraries(test_types PRIVATE
+    GTest::gtest_main
+    types
+)
+gtest_discover_tests(test_types)
