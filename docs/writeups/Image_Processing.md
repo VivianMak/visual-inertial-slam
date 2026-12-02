@@ -25,38 +25,20 @@ Outline Document: https://docs.google.com/document/d/1Hz7tyRU8zlKcluSYOT_VcN5xi2
 
 Canvas Assignment: https://canvas.olin.edu/courses/1067/assignments/20927
 
-Brainstormed Themes
-- Data privacy, surveilance
-- Control of data, information integrity
-- Regulations
+#### 1. Physical Embodiment of SLAM 
 
-#### 1. Physical Embodiment of SLAM and its Social Impacts
+The main ethical implciation with privacy arises downstream once the algorithm is deployed on physical robots. On its own, SLAM raises data privacy concerns (see blow) but the usage? of the data could result in significant ramifications. Robots, adopted and novel research, rely on SLAM to map an environment and localize themselves within. For example, the household Roomba builds and stores the floor plan of the owner's home to plan clearning routes. The map itself holds information of the size, layout, contents, and people. When expanded to a larger scale, SLAM becomes a tool to extract valuable datasets that can be used maliciously and without regulation.
+
+To address this, we will include a responsible usage statement on the repository's main page.
 
 #### 2. Consequences of Errors and Vulnerability
 
-- where is the accountability? who is responsible?
+Everything created has flaws and when one forms the foundation of many layers, transparency of potential errors and vulnerability is a priority. SLAM builds a map of the world in which robots rely on to act in the physical world. Even the smallest bias can start a trickle-down effect of losing control of the data, especially in visual data, where information integrity can be lost in context. One example in our algorithm is with the matched features triggering a loop closure. A false match could create a faulty map and evyer decision built on that map becomes unrealiable. Because each processing layer compounds the errors of the one below it, when these vulnerabilities go uncheck, there is a lack of accountability. This begs the question of who is accountable.
 
-- project of ai is to create machines that have features close to humans as intelligent beings
-- implementations as rational choice
+To address this, we will be clear in documenting what this project *can* and *can't* do. We will be transparent about its limitations and gaps when brainstorming next steps. We will also make sure to continuously test our code.
 
-- access to and control of data determined by class divide
-- surveilance and data privacy, surveillance capitalism
-- losing control of data 
-    - information integrity is preserved in relevant contexts, "context integrity" 
-    - loss of freedom with derived data
-- lack of regulation
 
-- black box of learned robotics algorithms
-- bias in algorithms for decision making
-- automated decision support / predictive analystics -> lakc of due process and accountability
-
-Human Robot Interactions
-- algorithmic technology is deployed on phsyical form (ie robot dogs, humanoid, roomba)
-- product safety and liability
-- non-deception in advertisement in terms of appearance
-- de-humanised care but need to distinguish human "care" vs technical tasks
-
-#### 3.
+#### 3. Data Privacy (SHOULD PROB DO THIS ONE)
 
 #### 4.
 
