@@ -1,4 +1,9 @@
-#include "closure.hpp"
+#include "loop_closure/closure.hpp"
+
+#include <Eigen/Geometry>
+#include <opencv2/core.hpp>
+#include <external_lib/nanoflann.hpp>
+
 
 namespace LOOP_CLOSURE{
 
@@ -20,6 +25,8 @@ namespace LOOP_CLOSURE{
     //      - maybe one big kd tree, but don't actually add the value until the ignore_history count resets
 
     bool detected_loop_closure(){
+
+        return false;
 
     }
 
