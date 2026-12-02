@@ -15,6 +15,7 @@ find_package(OpenGL REQUIRED)
 find_package(GLEW REQUIRED)
 find_package(glfw3 REQUIRED)
 find_package(Threads REQUIRED)
+find_package(TBB REQUIRED)      # std::execution::par in CloudPeek needs TBB on Linux
 
 
 # TYPES (shared structs)
@@ -90,6 +91,7 @@ target_link_libraries(slam_lib PRIVATE
     GLEW::GLEW
     glfw
     Threads::Threads
+    TBB::tbb
 )
 
 # MAIN EXECUTABLE (Run with ./slam)

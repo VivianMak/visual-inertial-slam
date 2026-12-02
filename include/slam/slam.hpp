@@ -55,7 +55,8 @@ private:
     // GLOBAL VARIABLES ~~~~~~~~~~~~~~~
 
     // History of pose (global frame)
-    std::vector<Pose> pose_history;
+    // deque: push_back never moves existing poses, so the loop detector can keep pointing into it
+    std::deque<Pose> pose_history;
 
     // History of transforms (relative) -- incase we need this
     std::vector<Transform> transformation_history;

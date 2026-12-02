@@ -24,6 +24,26 @@ namespace LOOP_CLOSURE{
     // - how to create clusters of some n frames?
     //      - maybe one big kd tree, but don't actually add the value until the ignore_history count resets
 
+    /**
+     * Add points to the KD-Tree
+     */
+    bool LoopDetector::add_point(size_t history_idx){
+        const std::deque<Pose>& history = *_cloud.history;
+
+        // Check for delay
+        if (!_cloud.ids.empty()) {
+            const Pose& last = history[_cloud.ids.back()];
+            if ((history[history_idx].t - last.t).norm() < _config.DISTANCE_DELAY) 
+                return false;
+        }
+
+        // Add index from pose history
+        _cloud.ids.push_back(history_idx);
+        size_t idx = _cloud.ids.size() - 1;
+        _tree.addPoints(idx, idx);
+        return true;
+    }
+
     bool detected_loop_closure(){
 
         return false;
