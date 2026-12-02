@@ -92,12 +92,12 @@ void SLAM::update_pose_history(const Pose& latest, const Eigen::Vector3d& transl
     Pose imu_now = latest;
 
     // First reading: nothing to compare against, so delta is identity and the pose starts at identity
-    if(!prev_imu) prev_imu = imu_now;
+    if(!prev_pose) prev_pose = imu_now;
 
     // Relative motion since the last frame: T_delta = T_prev^-1 * T_now
     Transform delta { .time = imu_now.time };
-    delta.trans_mat = prev_imu->toIsometry().inverse() * imu_now.toIsometry();
-    prev_imu = imu_now;
+    delta.trans_mat = prev_pose->toIsometry().inverse() * imu_now.toIsometry();
+    prev_pose = imu_now;
 
     // store this in case
     transformation_history.push_back(delta);

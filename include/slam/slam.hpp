@@ -64,7 +64,7 @@ private:
     Pose current_pose;
 
     // Previous absolute imu orientation, used to get the relative motion between frames
-    std::optional<Pose> prev_imu;
+    std::optional<Pose> prev_pose;
 
 
     // IMU NODE ~~~~~~~~~~~~~~~
