@@ -52,6 +52,7 @@
  * The viewer captures mouse and keyboard input for navigation and interaction:
  * - Mouse movements control camera azimuth and elevation for orbiting around the point cloud.
  * - Keyboard inputs enable panning, zooming, and toggling cursor capture mode.
+ * - Q/E, Z/X, and C/V orbit the camera around world Y, X, and Z axes.
  * - The R key resets the camera to its default position.
  *
  * @section Configuration
@@ -457,6 +458,28 @@ public:
         data_updated_ = true;
     }
 
+    // Append an accumulated camera position in the same display coordinates as the map.
+    bool appendTrajectoryPoint(const Point& point) {
+        if (!std::isfinite(point.x) || !std::isfinite(point.y) || !std::isfinite(point.z))
+            return false;
+        std::lock_guard<std::mutex> lock(data_mutex_);
+        trajectory_.insert(trajectory_.end(), {
+            point.x, point.y, point.z, point.r/255.0f, point.g/255.0f, point.b/255.0f});
+        trajectory_updated_ = true;
+        return true;
+    }
+
+    void clearTrajectory() {
+        std::lock_guard<std::mutex> lock(data_mutex_);
+        trajectory_.clear();
+        trajectory_updated_ = true;
+    }
+
+    std::size_t trajectoryPointCount() {
+        std::lock_guard<std::mutex> lock(data_mutex_);
+        return trajectory_.size()/6;
+    }
+
     // Render once on the thread that created the viewer.
     // Use setPoints() with this mode; addPoints() needs run()'s worker.
     bool renderOnce() {
@@ -533,6 +556,11 @@ private:
     GLuint vbo_, vao_, color_vbo_;
     GLuint shader_program_;
 
+    GLuint trajectory_vbo_ = 0, trajectory_vao_ = 0;
+    std::vector<float> trajectory_; // Interleaved position + RGB.
+    std::atomic<bool> trajectory_updated_{false};
+    GLsizei rendered_trajectory_count_ = 0;
+
     // Grid and Axes
     GLuint grid_vbo_, grid_vao_;
     GLuint axes_vbo_, axes_vao_;
@@ -570,10 +598,10 @@ private:
     // Point rendering parameters
     float point_size_;
 
-    // Rotation Parameters for the Grid
-    float grid_rotation_x_ = 0.0f;
-    float grid_rotation_y_ = 0.0f;
-    float grid_rotation_z_ = 0.0f;
+    // Keyboard-controlled camera orbit around the viewing target
+    float camera_orbit_x_ = 0.0f;
+    float camera_orbit_y_ = 0.0f;
+    float camera_orbit_z_ = 0.0f;
 
 
     // Cursor control
@@ -736,6 +764,18 @@ private:
         glBindBuffer(GL_ARRAY_BUFFER, 0);
         glBindVertexArray(0);
 
+        glGenVertexArrays(1, &trajectory_vao_);
+        glGenBuffers(1, &trajectory_vbo_);
+        glBindVertexArray(trajectory_vao_);
+        glBindBuffer(GL_ARRAY_BUFFER, trajectory_vbo_);
+        glBufferData(GL_ARRAY_BUFFER, 0, nullptr, GL_DYNAMIC_DRAW);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6*sizeof(float), (void*)0);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6*sizeof(float), (void*)(3*sizeof(float)));
+        glEnableVertexAttribArray(1);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        glBindVertexArray(0);
+
         // Setup Grid
         setupGrid();
 
@@ -879,6 +919,15 @@ private:
             data_updated_ = false;
         }
 
+        if (trajectory_updated_) {
+            std::lock_guard<std::mutex> lock(data_mutex_);
+            glBindBuffer(GL_ARRAY_BUFFER, trajectory_vbo_);
+            glBufferData(GL_ARRAY_BUFFER, trajectory_.size()*sizeof(float),
+                         trajectory_.data(), GL_DYNAMIC_DRAW);
+            rendered_trajectory_count_ = static_cast<GLsizei>(trajectory_.size()/6);
+            trajectory_updated_ = false;
+        }
+
         // Clear buffers
         glClearColor(0.1f, 0.1f, 0.1f, 1.0f); // Dark background
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -887,12 +936,8 @@ private:
         Matrix4x4 projection = perspective(fov_, static_cast<float>(width_) / height_, 0.5f, Config::MAX_DISTANCE * 2.0f);
         Matrix4x4 view = computeViewMatrix();
 
-        // Draw Grid with its own MVP
-        Matrix4x4 grid_model = Matrix4x4::identity();
-        grid_model = grid_model * rotate(grid_rotation_x_, 1.0f, 0.0f, 0.0f);
-        grid_model = grid_model * rotate(grid_rotation_y_, 0.0f, 1.0f, 0.0f);
-        grid_model = grid_model * rotate(grid_rotation_z_, 0.0f, 0.0f, 1.0f);
-        Matrix4x4 MVP_grid = projection * view * grid_model;
+        // The grid stays fixed in world coordinates, like the points and axes.
+        Matrix4x4 MVP_grid = projection * view;
 
         glUseProgram(grid_shader_program_);
         glUniformMatrix4fv(glGetUniformLocation(grid_shader_program_, "MVP"), 1, GL_FALSE, MVP_grid.data.data());
@@ -915,6 +960,34 @@ private:
         glDrawArrays(GL_POINTS, 0, rendered_point_count_);
         glBindVertexArray(0);
 
+        // Draw the time-ordered camera path as an overlay so walls cannot hide it.
+        if (rendered_trajectory_count_ > 0) {
+            glDisable(GL_DEPTH_TEST);
+            glUseProgram(shader_program_);
+            glUniformMatrix4fv(glGetUniformLocation(shader_program_, "MVP"),
+                               1, GL_FALSE, (projection * view).data.data());
+            glBindVertexArray(trajectory_vao_);
+            if (rendered_trajectory_count_ > 1)
+                glDrawArrays(GL_LINE_STRIP, 0, rendered_trajectory_count_);
+
+            // Green start and red current camera position.
+            glDisableVertexAttribArray(1);
+            const GLboolean program_point_size = glIsEnabled(GL_PROGRAM_POINT_SIZE);
+            GLfloat old_point_size;
+            glGetFloatv(GL_POINT_SIZE, &old_point_size);
+            glDisable(GL_PROGRAM_POINT_SIZE);
+            glPointSize(8.0f);
+            glVertexAttrib3f(1, 0.1f, 1.0f, 0.1f);
+            glDrawArrays(GL_POINTS, 0, 1);
+            glVertexAttrib3f(1, 1.0f, 0.15f, 0.15f);
+            glDrawArrays(GL_POINTS, rendered_trajectory_count_-1, 1);
+            glPointSize(old_point_size);
+            if (program_point_size) glEnable(GL_PROGRAM_POINT_SIZE);
+            glEnableVertexAttribArray(1);
+            glBindVertexArray(0);
+            glEnable(GL_DEPTH_TEST);
+        }
+
         // Swap buffers
         glfwSwapBuffers(window_);
 
@@ -935,9 +1008,22 @@ private:
         float cam_y = target_[1] + distance_ * cosf(rad_elevation) * sinf(rad_azimuth);
         float cam_z = target_[2] + distance_ * sinf(rad_elevation); // Updated to set Z based on elevation
 
-        float eye[3] = { cam_x + pan_x_, cam_y + pan_y_, cam_z };
         float center[3] = { target_[0] + pan_x_, target_[1] + pan_y_, target_[2] };
-        float up[3] = { 0.0f, 0.0f, 1.0f }; // Set Z-up
+        const float offset[3] = {
+            cam_x - target_[0], cam_y - target_[1], cam_z - target_[2]
+        };
+        const Matrix4x4 orbit =
+            rotate(camera_orbit_x_, 1.0f, 0.0f, 0.0f) *
+            rotate(camera_orbit_y_, 0.0f, 1.0f, 0.0f) *
+            rotate(camera_orbit_z_, 0.0f, 0.0f, 1.0f);
+        float eye[3], up[3];
+        for (int row = 0; row < 3; ++row) {
+            eye[row] = center[row];
+            for (int col = 0; col < 3; ++col)
+                eye[row] += orbit.data[col * 4 + row] * offset[col];
+            // Rotate the camera's up direction too, allowing full orbits.
+            up[row] = orbit.data[2 * 4 + row];
+        }
 
         return lookAt(eye, center, up);
     }
@@ -1087,19 +1173,19 @@ private:
         if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
             glfwSetWindowShouldClose(window_, true);
 
-        // Grid rotation controls
+        // Orbit the camera; leave the grid/point-cloud geometry fixed.
         if (glfwGetKey(window, GLFW_KEY_Q) == GLFW_PRESS)
-            grid_rotation_y_ += rotation_speed;
+            camera_orbit_y_ += rotation_speed;
         if (glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS)
-            grid_rotation_y_ -= rotation_speed;
+            camera_orbit_y_ -= rotation_speed;
         if (glfwGetKey(window, GLFW_KEY_Z) == GLFW_PRESS)
-            grid_rotation_x_ += rotation_speed;
+            camera_orbit_x_ += rotation_speed;
         if (glfwGetKey(window, GLFW_KEY_X) == GLFW_PRESS)
-            grid_rotation_x_ -= rotation_speed;
+            camera_orbit_x_ -= rotation_speed;
         if (glfwGetKey(window, GLFW_KEY_C) == GLFW_PRESS)
-            grid_rotation_z_ += rotation_speed;
+            camera_orbit_z_ += rotation_speed;
         if (glfwGetKey(window, GLFW_KEY_V) == GLFW_PRESS)
-            grid_rotation_z_ -= rotation_speed;
+            camera_orbit_z_ -= rotation_speed;
     }
 
     // Framebuffer size callback
@@ -1165,6 +1251,7 @@ private:
         azimuth_ = Config::INITIAL_AZIMUTH;
         elevation_ = Config::INITIAL_ELEVATION;
         pan_x_ = pan_y_ = 0.0f;
+        camera_orbit_x_ = camera_orbit_y_ = camera_orbit_z_ = 0.0f;
     }
 
     // Calculate delta time
@@ -1222,6 +1309,9 @@ private:
         if (color_vbo_) glDeleteBuffers(1, &color_vbo_);
         if (vao_) glDeleteVertexArrays(1, &vao_);
         if (shader_program_) glDeleteProgram(shader_program_);
+
+        if (trajectory_vbo_) glDeleteBuffers(1, &trajectory_vbo_);
+        if (trajectory_vao_) glDeleteVertexArrays(1, &trajectory_vao_);
 
         // Cleanup Grid
         if (grid_vbo_) glDeleteBuffers(1, &grid_vbo_);

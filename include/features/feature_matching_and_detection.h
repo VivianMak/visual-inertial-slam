@@ -3,12 +3,12 @@
 #include <opencv2/opencv.hpp>
 #include <Eigen/Geometry>
 #include "../types.hpp"
+#include "pointcloud_fusion.hpp"
+#include "../slam/visualizations.hpp"
 #include "depthai/depthai.hpp"
 #include <memory>
-#include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <iostream>
 #include <optional>
 #include <stdexcept>
 #include <vector>
@@ -39,8 +39,78 @@ public:
     using std::runtime_error::runtime_error;
 };
 
+namespace feature_motion_detail {
+inline constexpr std::size_t minimum_pnp_inliers = 6;
+
+struct PnPMotion {
+    bool solved = false;
+    Eigen::Matrix4f transform = Eigen::Matrix4f::Identity();
+    std::vector<std::size_t> inliers;
+    RansacDiagnostics diagnostics;
+};
+
+// The 3D points are in the previous camera frame (mm), and pixels are in
+// the current undistorted image. The result maps previous -> current.
+inline PnPMotion estimatePnPRansac(
+    const std::vector<cv::Point3f>& previous_points,
+    const std::vector<cv::Point2f>& current_pixels,
+    const Eigen::Matrix3d& K, double reprojection_threshold_px = 3.0)
+{
+    if (previous_points.size() != current_pixels.size() || !K.allFinite() ||
+        K(0,0) <= 0 || K(1,1) <= 0 ||
+        !std::isfinite(reprojection_threshold_px) || reprojection_threshold_px <= 0)
+        throw std::invalid_argument("Invalid PnP correspondences, intrinsics, or threshold");
+    PnPMotion result;
+    result.diagnostics.reprojection_error = true;
+    // Six correspondences/inliers provide a conservative minimum for this test.
+    if (previous_points.size() < minimum_pnp_inliers) return result;
+    cv::Mat camera(3,3,CV_64F);
+    for (int r=0; r<3; ++r)
+        for (int c=0; c<3; ++c) camera.at<double>(r,c)=K(r,c);
+    // Images are already undistorted, so distortion coefficients are empty.
+    cv::Mat rvec, tvec, inlier_indices, rotation;
+    try {
+        if (!cv::solvePnPRansac(previous_points,current_pixels,camera,cv::noArray(),
+                rvec,tvec,false,200,static_cast<float>(reprojection_threshold_px),
+                0.99,inlier_indices,cv::SOLVEPNP_EPNP) ||
+            !cv::checkRange(rvec) || !cv::checkRange(tvec)) return result;
+        // OpenCV returns an axis-angle vector; the cloud transform needs a 3x3 rotation.
+        cv::Rodrigues(rvec,rotation);
+        if (!cv::checkRange(rotation)) return result;
+        for (int r=0; r<3; ++r) {
+            for (int c=0; c<3; ++c)
+                result.transform(r,c)=static_cast<float>(rotation.at<double>(r,c));
+            result.transform(r,3)=static_cast<float>(tvec.at<double>(r));
+            result.diagnostics.hypothesis_mm(r)=tvec.at<double>(r);
+        }
+        // Keep OpenCV's inlier indices for match coloring and the histogram.
+        result.diagnostics.inliers.assign(previous_points.size(),0);
+        for (int i=0; i<static_cast<int>(inlier_indices.total()); ++i) {
+            const auto index=static_cast<std::size_t>(inlier_indices.at<int>(i));
+            result.inliers.push_back(index);
+            result.diagnostics.inliers.at(index)=1;
+        }
+        // Histogram residuals are reprojection distances in pixels, not millimetres.
+        std::vector<cv::Point2f> projected;
+        cv::projectPoints(previous_points,rvec,tvec,camera,cv::noArray(),projected);
+        for (std::size_t i=0; i<projected.size(); ++i)
+            result.diagnostics.residuals.push_back(cv::norm(projected[i]-current_pixels[i]));
+        result.solved=result.inliers.size()>=minimum_pnp_inliers && result.transform.allFinite();
+    } catch (const cv::Exception&) {
+        // Degenerate geometry is a recoverable tracking failure.
+        result.solved=false;
+    }
+    return result;
+}
+
+}
+
 class feature_operations {
 public:
+    // Actual motion-estimation pair, with inliers green and outliers orange.
+    const cv::Mat& motionVisualization() const { return motion_preview; }
+    const cv::Mat& ransacHistogram() const { return ransac_histogram; }
+
     // Visual descriptor matches only: independent of depth and IMU availability.
     cv::Mat drawFeatureMatches(const cv::Mat& frame) {
         if (frame.empty() || (frame.type() != CV_8UC3 && frame.type() != CV_8UC1))
@@ -51,34 +121,12 @@ public:
         std::vector<cv::KeyPoint> keypoints;
         orb->detectAndCompute(gray, cv::noArray(), keypoints, descriptors);
 
-        std::vector<cv::DMatch> matches;
-        if (!previewDescriptors.empty() && descriptors.rows >= 2) {
-            std::vector<std::vector<cv::DMatch>> forward, backward;
-            matcher.knnMatch(previewDescriptors, descriptors, forward, 2);
-            matcher.knnMatch(descriptors, previewDescriptors, backward, 2);
-            for (const auto& candidates : forward) {
-                if (candidates.size() < 2 ||
-                    candidates[0].distance >= 0.75f*candidates[1].distance) continue;
-                const auto& match = candidates[0];
-                const auto& reverse = backward[match.trainIdx];
-                if (reverse.size() >= 2 &&
-                    reverse[0].distance < 0.75f*reverse[1].distance &&
-                    reverse[0].trainIdx == match.queryIdx)
-                    matches.push_back(match);
-            }
-        }
-        if (previewGray.empty()) {
-            cv::drawKeypoints(gray, keypoints, visualization, cv::Scalar(0,255,0));
-        } else {
-            cv::drawMatches(previewGray, previewKeypoints, gray, keypoints, matches,
-                            visualization, cv::Scalar(0,255,0), cv::Scalar(0,0,255),
-                            std::vector<char>(), cv::DrawMatchesFlags::NOT_DRAW_SINGLE_POINTS);
-        }
-        cv::putText(visualization,
-                    "Descriptor matches: " + std::to_string(matches.size()) +
-                    " | current keypoints: " + std::to_string(keypoints.size()),
-                    cv::Point(10,25), cv::FONT_HERSHEY_SIMPLEX, 0.55,
-                    cv::Scalar(0,255,255), 1, cv::LINE_AA);
+        const auto matches = matchDescriptors(previewDescriptors, descriptors);
+        visualization=drawFeatureMatchPreview(previewGray,previewKeypoints,
+            gray,keypoints,matches,
+            "Descriptor matches: "+std::to_string(matches.size())+
+            " | current keypoints: "+std::to_string(keypoints.size()));
+
         previewGray = gray.clone();
         previewDescriptors = descriptors.clone();
         previewKeypoints = std::move(keypoints);
@@ -92,137 +140,178 @@ public:
         const std::optional<Pose>& latest,
         const std::vector<std::vector<float>>& K,
         const Eigen::Matrix3d& camera_from_imu,
-        double inlier_threshold_mm = 50.0)
+        double reprojection_threshold_px = 3.0)
     {
         feature_input::validate(frame, depth, latest);
         return get_transformation_matrix(
             frame->getCvFrame(), depth->getFrame(), *latest,
-            feature_input::intrinsics(K), camera_from_imu, inlier_threshold_mm);
+            feature_input::intrinsics(K), camera_from_imu, reprojection_threshold_px);
     }
 
-    // latest.q maps IMU coordinates into its fixed world frame.
-    // camera_from_imu maps IMU vectors into camera coordinates.
+    // PnP experiment: rotation and translation come from visual correspondences.
+    // IMU arguments are retained for compatibility; they do not constrain PnP.
     // Images must be undistorted/aligned, with K matching their geometry.
     // Returns previous-camera -> current-camera; translation is in mm.
-    // First call establishes the reference and returns identi camera_from_imu ty.
+    // First call establishes the reference and returns identity.
     // Failed estimates throw and retain the last successful reference.
     std::pair<Eigen::Matrix4f, Eigen::Vector3f> get_transformation_matrix(
         const cv::Mat& frame,
         const cv::Mat& depth,
         const Pose& latest,
         const Eigen::Matrix3d& K,
-        const Eigen::Matrix3d& camera_from_imu,
-        double inlier_threshold_mm = 50.0)
+        const Eigen::Matrix3d& /*camera_from_imu*/,
+        double reprojection_threshold_px = 3.0)
     {
-        // checks
-        if (frame.empty() ||
-            (frame.type() != CV_8UC3 && frame.type() != CV_8UC1) ||
-            depth.type() != CV_16UC1 || frame.size() != depth.size())
-            throw std::invalid_argument("Expected aligned gray/BGR image and uint16 depth in mm");
+        motion_preview.release();
+        RansacDiagnostics waiting;
+        waiting.reprojection_error = true;
+        ransac_histogram = drawRansacHistogram(waiting,reprojection_threshold_px,
+            reference_time ? "Waiting for depth-backed matches" : "Waiting for second tracked frame");
+        if (frame.empty() || (frame.type() != CV_8UC3 && frame.type() != CV_8UC1) ||
+            depth.empty() || depth.type() != CV_16UC1 || frame.size() != depth.size())
+            throw std::invalid_argument("Expected aligned image and uint16 depth in mm");
         if (!K.allFinite() || K(0,0) <= 0 || K(1,1) <= 0 ||
-            !K.row(2).isApprox(Eigen::RowVector3d(0,0,1)) ||
-            std::abs(K(0,1)) > 1e-9 || std::abs(K(1,0)) > 1e-9)
-            throw std::invalid_argument("Expected finite pinhole intrinsics with positive focal lengths");
-        if (!latest.q.coeffs().allFinite() || latest.q.norm() < 1e-12 ||
-            !camera_from_imu.allFinite() ||
-            !(camera_from_imu.transpose()*camera_from_imu).isApprox(Eigen::Matrix3d::Identity(), 1e-6) ||
-            std::abs(camera_from_imu.determinant()-1.0) > 1e-6 ||
-            !std::isfinite(inlier_threshold_mm) || inlier_threshold_mm <= 0)
-            throw std::invalid_argument("Invalid orientation, camera/IMU rotation, or threshold");
-        if (previousPose && (depth.size() != previousDepth.size() ||
-            !K.isApprox(previousK) || !camera_from_imu.isApprox(previousCameraFromImu)))
-            throw std::invalid_argument("Image geometry/calibration changed; reset the matcher");
+            !std::isfinite(reprojection_threshold_px) || reprojection_threshold_px <= 0)
+            throw std::invalid_argument("Invalid intrinsics or PnP reprojection threshold");
+        // Never save an all-zero first frame as the permanent tracking reference.
+        if (cv::countNonZero(depth) == 0)
+            throw MotionEstimationError("Depth map has 0 valid pixels; reference not updated");
 
-        // getting the grey 1 channel image
+        // Detect at the original resolution so keypoint pixels index aligned depth.
         cv::Mat gray;
         if (frame.channels() == 3) cv::cvtColor(frame, gray, cv::COLOR_BGR2GRAY);
         else gray = frame;
-        // Keep original resolution so feature pixels index the aligned depth.
-        // store keypoints as vector, matrix of descriptors.
         std::vector<cv::KeyPoint> keypoints;
         cv::Mat descriptors;
-        // detect features with orb
         orb->detectAndCompute(gray, cv::noArray(), keypoints, descriptors);
 
-        // transform matrix intialization
+        makeMotionVisualization(gray, keypoints, {}, {},
+            reference_time ? "Motion reference -> current" : "Initializing reference");
+
+        if (!reference_time) {
+            if (descriptors.rows < 2)
+                throw MotionEstimationError("Cannot initialize: fewer than 2 feature descriptors");
+            bool has_depth_feature = false;
+            for (const auto& keypoint : keypoints) {
+                Eigen::Vector3d point;
+                if (backProject(keypoint.pt, depth, K, point)) {
+                    has_depth_feature = true;
+                    break;
+                }
+            }
+            if (!has_depth_feature)
+                throw MotionEstimationError("Cannot initialize: no features with valid depth");
+        }
+
+        // The first accepted frame defines the origin. Later frames estimate
+        // previous-camera -> current-camera motion with OpenCV PnP RANSAC.
         Eigen::Matrix4f transform = Eigen::Matrix4f::Identity();
-        // dont run if no features like in 1st frame. throw error if no meaningful features are detected.
-        // This ensures the point cloud does not continue to accumelate if we cannot predict motion
-        if (previousPose) {
+        if (reference_time) {
             if (previousDescriptors.empty() || descriptors.rows < 2)
                 throw MotionEstimationError("Not enough descriptors to estimate motion");
-            const Eigen::Matrix3d rotation =
-                camera_from_imu *
-                (latest.q.normalized().conjugate() *
-                 previousPose->q.normalized()).toRotationMatrix() *
-                camera_from_imu.transpose();
-
-            std::vector<std::vector<cv::DMatch>> forward, backward;
-            matcher.knnMatch(previousDescriptors, descriptors, forward, 2);
-            matcher.knnMatch(descriptors, previousDescriptors, backward, 2);
-            std::vector<Eigen::Vector3d> translations;
-            for (const auto& candidates : forward) {
-                if (candidates.size() < 2 ||
-                    candidates[0].distance >= 0.75f*candidates[1].distance) continue;
-                const auto& match = candidates[0];
-                const auto& reverse = backward[match.trainIdx];
-                if (reverse.size() < 2 ||
-                    reverse[0].distance >= 0.75f*reverse[1].distance ||
-                    reverse[0].trainIdx != match.queryIdx) continue;
-
-                Eigen::Vector3d before, now;
-                if (!backProject(previousKeypoints[match.queryIdx].pt, previousDepth, K, before) ||
-                    !backProject(keypoints[match.trainIdx].pt, depth, K, now)) continue;
-                translations.push_back(now - rotation*before);
+            const auto matches = matchDescriptors(previousDescriptors, descriptors);
+            std::vector<cv::Point3f> previous_points;
+            std::vector<cv::Point2f> current_pixels;
+            std::vector<cv::DMatch> depth_matches;
+            // Only the reference pixel needs depth: the current match stays 2D.
+            for (const auto& match : matches) {
+                Eigen::Vector3d before;
+                if (!backProject(previousKeypoints[match.queryIdx].pt,
+                                 previousDepth, previousK, before)) continue;
+                previous_points.emplace_back(static_cast<float>(before.x()),
+                    static_cast<float>(before.y()),static_cast<float>(before.z()));
+                current_pixels.push_back(keypoints[match.trainIdx].pt);
+                depth_matches.push_back(match);
             }
 
-            // Fixed-rotation consensus: each match proposes one translation.
-            std::vector<std::size_t> best;
-            for (const auto& candidate : translations) {
-                std::vector<std::size_t> inliers;
-                for (std::size_t i = 0; i < translations.size(); ++i)
-                    if ((translations[i]-candidate).norm() <= inlier_threshold_mm)
-                        inliers.push_back(i);
-                if (inliers.size() > best.size()) best = std::move(inliers);
-            }
-            if (best.size() < 1 || best.size()*2 <= translations.size())
-               throw MotionEstimationError("Not enough consistent depth matches to estimate motion");
-
-            Eigen::Vector3d translation = Eigen::Vector3d::Zero();
-            for (auto i : best) translation += translations[i];
-            translation /= static_cast<double>(best.size());
-            transform.block<3,3>(0,0) = rotation.cast<float>();
-            transform.block<3,1>(0,3) = translation.cast<float>();
+            const auto motion = feature_motion_detail::estimatePnPRansac(
+                previous_points,current_pixels,K,reprojection_threshold_px);
+            ransac_histogram = drawRansacHistogram(motion.diagnostics,reprojection_threshold_px,
+                "PnP needs at least 6 depth-backed correspondences");
+            makeMotionVisualization(gray, keypoints, depth_matches, motion.inliers,
+                std::string(motion.solved ? "PnP ACCEPTED" : "PnP REJECTED") +
+                " | 3D-2D pairs=" + std::to_string(previous_points.size()) +
+                " inliers=" + std::to_string(motion.inliers.size()) +
+                " | ref age=" + std::to_string(latest.time - *reference_time) + " s");
+            if (!motion.solved)
+                throw MotionEstimationError(
+                    "PnP motion rejected: descriptor matches=" + std::to_string(matches.size()) +
+                    ", valid previous-depth pairs=" + std::to_string(previous_points.size()) +
+                    ", RANSAC inliers=" + std::to_string(motion.inliers.size()) +
+                    " (need at least 6 within " +
+                    std::to_string(reprojection_threshold_px) + " pixels)");
+            transform = motion.transform;
         }
+        // Commit the reference only after a successful estimate. A rejected
+        // frame must not become the starting point for the next transform.
+        motion_reference_gray = gray.clone();
         previousDescriptors = descriptors.clone();
         previousKeypoints = std::move(keypoints);
         previousDepth = depth.clone();
-        previousPose = latest;
+        reference_time = latest.time;
         previousK = K;
-        previousCameraFromImu = camera_from_imu;
         return {transform, Eigen::Vector3f(transform.block<3, 1>(0, 3))};
     }
 
     void reset() {
+        ransac_histogram.release();
+        motion_reference_gray.release();
+        motion_preview.release();
         previewGray.release();
         previewDescriptors.release();
         previewKeypoints.clear();
-        previousPose.reset();
+        reference_time.reset();
         previousDepth.release();
         previousDescriptors.release();
         previousKeypoints.clear();
     }
 
 private:
+    cv::Mat motion_reference_gray, motion_preview, ransac_histogram;
+    // Descriptor-only previews have their own reference so viewing them cannot
+    // change the motion estimator's last accepted frame.
     cv::Mat previewGray, previewDescriptors;
     std::vector<cv::KeyPoint> previewKeypoints;
     cv::Ptr<cv::ORB> orb = cv::ORB::create(1000);
     cv::BFMatcher matcher{cv::NORM_HAMMING, false};
     cv::Mat previousDepth, previousDescriptors;
     std::vector<cv::KeyPoint> previousKeypoints;
-    std::optional<Pose> previousPose;
-    Eigen::Matrix3d previousK, previousCameraFromImu;
+    std::optional<double> reference_time;
+    Eigen::Matrix3d previousK;
 
+    // Lowe's ratio test removes ambiguous matches in each direction; requiring
+    // mutual agreement prevents several reference features sharing one match.
+    std::vector<cv::DMatch> matchDescriptors(const cv::Mat& reference,
+                                            const cv::Mat& current) {
+        std::vector<cv::DMatch> matches;
+        if (reference.rows < 2 || current.rows < 2) return matches;
+        std::vector<std::vector<cv::DMatch>> forward, backward;
+        matcher.knnMatch(reference, current, forward, 2);
+        matcher.knnMatch(current, reference, backward, 2);
+        const auto passesRatio = [](const auto& candidates) {
+            return candidates.size() >= 2 &&
+                   candidates[0].distance < 0.75f*candidates[1].distance;
+        };
+        for (const auto& candidates : forward) {
+            if (!passesRatio(candidates)) continue;
+            const auto& match = candidates[0];
+            const auto& reverse = backward[match.trainIdx];
+            if (passesRatio(reverse) && reverse[0].trainIdx == match.queryIdx)
+                matches.push_back(match);
+        }
+        return matches;
+    }
+
+    void makeMotionVisualization(
+        const cv::Mat& gray, const std::vector<cv::KeyPoint>& keypoints,
+        const std::vector<cv::DMatch>& matches,
+        const std::vector<std::size_t>& inlier_indices, const std::string& status)
+    {
+        motion_preview=drawMotionMatches(motion_reference_gray,previousKeypoints,
+            gray,keypoints,matches,inlier_indices,status);
+    }
+
+    // Convert pixel coordinates and valid Z depth into camera-local XYZ in mm.
     static bool backProject(const cv::Point2f& pixel, const cv::Mat& depth,
                             const Eigen::Matrix3d& K, Eigen::Vector3d& point) {
         const int u = cvRound(pixel.x), v = cvRound(pixel.y);
@@ -240,40 +329,39 @@ inline FramePointcloud toFramePointCloud(
     const cv::Mat& depth,
     const Pose& imu_pose,
     const Eigen::Matrix3d& K,
-    const Eigen::Matrix4f matrix 
-)
+    const Eigen::Matrix4f& matrix)
 {
-    // creates frame and initalizes it
+    // Floating depth maps, when provided, are also expressed in mm.
+    if (color.empty() || color.type() != CV_8UC3 || depth.empty() ||
+        (depth.type() != CV_16UC1 && depth.type() != CV_32FC1) ||
+        color.size() != depth.size() || !K.allFinite() || K(0,0) <= 0 || K(1,1) <= 0)
+        throw std::invalid_argument("Expected aligned BGR and uint16/float depth in mm");
     FramePointcloud frame;
-    // assigns imu pose to FramePointClouds
     frame.imu_pose = imu_pose;
     frame.transformation_matrix = matrix;
 
-    // getting camera intrinsic parameters
     const double fx = K(0, 0);
     const double fy = K(1, 1);
     const double cx = K(0, 2);
     const double cy = K(1, 2);
 
-    // initializing points
+    // Allocate the maximum size, then trim away columns with undefined depth.
     auto& points = frame.untransformed_frame_pointcloud;
     points.resize(6, static_cast<Eigen::Index>(depth.total()));
 
     Eigen::Index count = 0;
-    // iterating through the rows and columns of the image.
     for (int v = 0; v < depth.rows; ++v) {
         for (int u = 0; u < depth.cols; ++u) {
-            // get the depth at the x and y of the image
-            const uint16_t d = depth.at<uint16_t>(v, u);
-            if (d == 0) continue;
-            
-            // getting the x, y and z in mm from intrinsic parameters.
-            const float Z = static_cast<float>(d);
+            const float Z = depth.type() == CV_16UC1 ?
+                static_cast<float>(depth.at<uint16_t>(v,u)) : depth.at<float>(v,u);
+            if (!std::isfinite(Z) || Z <= 0.0f) continue;
+
+            // Back-project only defined, positive camera-local depths.
             const float X = static_cast<float>((u - cx) * Z / fx);
             const float Y = static_cast<float>((v - cy) * Z / fy);
             const cv::Vec3b bgr = color.at<cv::Vec3b>(v, u);
 
-            // adding the vector x,y,z,r,g,b to the points matrix.
+            // Each column is [X, Y, Z, R, G, B]; OpenCV color arrives as BGR.
             points.col(count++) <<
                 X, Y, Z,
                 static_cast<float>(bgr[2]),
@@ -282,43 +370,16 @@ inline FramePointcloud toFramePointCloud(
         }
     }
 
-    // removes unnessesary columns and rows.
     points.conservativeResize(Eigen::NoChange, count);
     return frame;
 }
 
-inline Eigen::Matrix<float, 6, Eigen::Dynamic> mergePointClouds(
-    const std::vector<FramePointcloud>& frames)
-{
-    // get number of points in pointcloud
-    Eigen::Index total = 0;
-    for (const auto& frame : frames)
-        total += frame.untransformed_frame_pointcloud.cols();
-
-    // instantiate global pointcloud
-    Eigen::Matrix<float, 6, Eigen::Dynamic> global(6, total);
-
-    // 
-    Eigen::Index offset = 0;
-    for (const auto& frame : frames) {
-        // if pointcloud is not empty, then get the world point cloud
-        const Eigen::Index count =
-            frame.untransformed_frame_pointcloud.cols();
-
-        if (count == 0) continue;
-
-        global.middleCols(offset, count) = frame.worldPointCloud();
-        offset += count;
-    }
-
-    return global;
-}
 inline FramePointcloud toFramePointCloud(
     const std::shared_ptr<dai::ImgFrame>& color,
     const std::shared_ptr<dai::ImgFrame>& depth,
     const std::optional<Pose>& imu_pose,
     const std::vector<std::vector<float>>& K,
-    const Eigen::Matrix4f matrix)
+    const Eigen::Matrix4f& matrix)
 {
     feature_input::validate(color, depth, imu_pose);
     return toFramePointCloud(color->getCvFrame(), depth->getFrame(),

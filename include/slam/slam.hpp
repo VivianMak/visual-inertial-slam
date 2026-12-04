@@ -21,12 +21,24 @@ public:
     // Run loop
     void run();
 
-    // Local clouds plus their camera-to-world transforms.
+    // Pending raw clouds: at most two; released after each pair is fused.
     std::vector<FramePointcloud> pointclouds;
     feature_operations feature_ops;
 
 
 private:
+    struct ImagePair {
+        // Keep SDK-owned image memory alive while the cv::Mat views are in use.
+        std::shared_ptr<dai::ImgFrame> color_frame, depth_frame;
+        cv::Mat color, depth;
+        Eigen::Matrix3d intrinsics;
+        double time = 0.0;
+        double rgb_depth_delta_ms = 0.0;
+        bool aligned = false;
+    };
+
+    ImagePair read_image_pair();
+
     // DEVICE INITALIZATION VARIABLES ~~~~~~~~~~~~~~~
     std::shared_ptr<dai::Device> device;
     std::unique_ptr<dai::Pipeline> pipeline;
@@ -82,6 +94,19 @@ private:
     double fy = 0.0;
     double cx = 0.0;
     double cy = 0.0;
+
+    // Incremental mapping state; raw frames are released after each pair.
+    const PointCloudFusionOptions fusion_options{50.0f,20.0f};
+    ConfirmedPointCloudMap global_map{fusion_options};
+    Eigen::Matrix4f previous_camera_to_world=Eigen::Matrix4f::Identity();
+    Eigen::Index last_pair_points=0, last_frame_points=0;
+    std::size_t accepted_frames=0;
+
+    void reset_tracking();
+    void store_frame(const ImagePair& images, const Pose& pose,
+                     const Eigen::Matrix4f& relative);
+    void fuse_cloud_pair();
+    void print_mapping_status() const;
 
     // FUNCTIONS BELOW
 

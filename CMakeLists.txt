@@ -65,7 +65,10 @@ target_link_libraries(imu_lib PUBLIC
 )
 
 # SLAM NODE
-add_library(slam_lib src/slam/slam.cpp)
+add_library(slam_lib
+    src/slam/slam.cpp
+    src/slam/visualizations.cpp
+)
 target_include_directories(slam_lib PUBLIC include)
 target_link_libraries(slam_lib
     PUBLIC
@@ -105,3 +108,13 @@ target_link_libraries(slam PRIVATE
 # TESTS ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 enable_testing()
 add_subdirectory(tests)
+
+# Focused regression checks; build explicitly with --target test_tracking_pipeline.
+add_executable(test_tracking_pipeline EXCLUDE_FROM_ALL tests/test_tracking_pipeline.cpp)
+target_include_directories(test_tracking_pipeline PRIVATE ${OpenCV_INCLUDE_DIRS})
+target_link_libraries(test_tracking_pipeline PRIVATE slam_lib imu_lib types ${OpenCV_LIBS} Threads::Threads)
+
+# Hardware-independent point-cloud fusion regression tests.
+add_executable(test_pointcloud_fusion tests/test_pointcloud_fusion.cpp)
+target_link_libraries(test_pointcloud_fusion PRIVATE types)
+add_test(NAME pointcloud_fusion COMMAND test_pointcloud_fusion)
