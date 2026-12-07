@@ -46,6 +46,11 @@ target_compile_definitions(record PRIVATE PROJECT_ROOT="${CMAKE_SOURCE_DIR}")
 add_executable(replay utils/record/replay.cpp)
 target_link_libraries(replay PRIVATE depthai::core ${OpenCV_LIBS})
 
+# Plotting (matplotlib-cpp, header-only, embeds Python)
+find_package(Python3 COMPONENTS Interpreter Development REQUIRED)
+add_executable(plot utils/plot.cpp)
+target_link_libraries(plot PRIVATE types Python3::Python)
+
 
 # SRC CODE ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -75,6 +80,7 @@ target_link_libraries(slam_lib
     Eigen3::Eigen
     PRIVATE 
     ${OpenCV_LIBS}
+    Python3::Python     # plot/plot.hpp (matplotlib-cpp)
 )
 
 # LOOP CLOSURE NODE
