@@ -53,8 +53,9 @@ namespace LOOP_CLOSURE{
         LoopDetector(const std::deque<Pose>* history, LoopClosureConfigs c = {})
             : _config(c), _cloud{history} {}
 
+        
+        // Variable getters
         const LoopClosureConfigs& configs() const { return _config; }
-
         const PoseCloud& cloud() const { return _cloud; }
 
         // Index pose_history[history_idx] in the tree, unless it is within DISTANCE_DELAY of the last added pose

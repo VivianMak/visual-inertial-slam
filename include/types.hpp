@@ -26,6 +26,13 @@ struct Pose {
     static Pose fromIsometry(double time, const Eigen::Isometry3d& T) {
         return { time, Eigen::Quaterniond(T.linear()).normalized(), T.translation() };
     }
+
+    // TODO write test for this
+    // Calculate euclidean distance with current and other translations
+    double euclideanDistance(const Pose& other){
+        // unsquared distance
+        return (other.t - t).norm();
+    }
 };
 
 struct FramePointcloud {

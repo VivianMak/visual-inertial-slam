@@ -1,5 +1,7 @@
 #include "loop_closure/closure.hpp"
 
+#include <iostream>
+
 #include <Eigen/Geometry>
 #include <opencv2/core.hpp>
 #include <external_lib/nanoflann.hpp>
@@ -44,7 +46,47 @@ namespace LOOP_CLOSURE{
         return true;
     }
 
+    /**
+     * Continously check if closest point is within a threshold.
+     */
     bool detected_loop_closure(){
+
+        // Check valid pointer to pose history
+        if (_cloud.hisotry == nullptr){
+            std::cerr << "SLAM node's pose history not connected to loop closure.\n";
+            break;
+        }
+
+        // Add a check for _config distance threshold
+        size_t pose_id = history.size();
+        double frame_dsitance = history.back().euclidanDistance(history[ids.back()]);
+        // todo^ test this line to check its taking the back
+        // maybe i have to initalize id with 0,0,0
+
+        if (frame_dsitance > SLAM::_config.DISTANCE_DELAY){
+
+            // Add point to Pose Cloud
+            ids.pusback(pose_id);
+            _tree.add_point
+
+            // Get closest point
+            size_t nearest_idx;
+            double nearest_dist_sq;
+
+            size_t found = _tree.knnSearch(
+                *_cloud.history[pose_id].t, // query point
+                1,                          // num closest
+                &nearest_idx,               // Output buffer for point indices
+                &nearest_idx_sq             // Output buffer for squared distances
+            )
+
+            // Check CLOSURE_DIST_THRESH with closest point
+            if (found == 1){
+                    return _config.CLOSURE_DIST_THRESH >= *_cloud.history[pose_id].euclideanDistance(*_cloud.history[nearest_idx])
+            }
+        } else {
+            std::println("Camera has not moved far enough for new loop closure query.");
+        }
 
         return false;
 
