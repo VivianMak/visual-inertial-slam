@@ -29,8 +29,8 @@ struct Pose {
 };
 
 struct FramePointcloud {
-    // IMU pose associated with this frame
-    Pose imu_pose;
+    // Image capture timestamp in seconds on the device clock.
+    double time = 0.0;
 
     // Maps local camera coordinates into the world frame; translation is in mm. 
     Eigen::Matrix4f transformation_matrix =
@@ -39,6 +39,8 @@ struct FramePointcloud {
     // Each column: X, Y, Z, R, G, B; positions in mm.
     Eigen::Matrix<float, 6, Eigen::Dynamic>
         untransformed_frame_pointcloud;
+
+    
 
     // previous_to_current maps previous camera points into current coordinates.
     // Leave the first frame at identity to define the world origin.

@@ -15,6 +15,12 @@
 #include <utility>
 
 namespace feature_input {
+/**
+ * @brief Copy DepthAI's nested camera-intrinsics array into an Eigen matrix.
+ * @param K A 3x3 array containing focal lengths and the principal point in pixels.
+ * @return The same nine values in an Eigen::Matrix3d.
+ * @throws std::invalid_argument If K does not have exactly three rows and columns.
+ */
 inline Eigen::Matrix3d intrinsics(const std::vector<std::vector<float>>& K) {
     if (K.size() != 3 || K[0].size() != 3 ||
         K[1].size() != 3 || K[2].size() != 3)
@@ -25,11 +31,16 @@ inline Eigen::Matrix3d intrinsics(const std::vector<std::vector<float>>& K) {
             matrix(r, c) = K[r][c];
     return matrix;
 }
+/**
+ * @brief Check that both SDK frame pointers are present.
+ * @param color Color-frame pointer; image contents are checked by the caller.
+ * @param depth Depth-frame pointer; image contents are checked by the caller.
+ * @throws std::invalid_argument If either pointer is null.
+ */
 inline void validate(const std::shared_ptr<dai::ImgFrame>& color,
-                     const std::shared_ptr<dai::ImgFrame>& depth,
-                     const std::optional<Pose>& pose) {
-    if (!color || !depth || !pose)
-        throw std::invalid_argument("Color, depth, and IMU pose are required");
+                     const std::shared_ptr<dai::ImgFrame>& depth) {
+    if (!color || !depth)
+        throw std::invalid_argument("Color and depth frames are required");
 }
 }
 
@@ -49,8 +60,19 @@ struct PnPMotion {
     RansacDiagnostics diagnostics;
 };
 
-// The 3D points are in the previous camera frame (mm), and pixels are in
-// the current undistorted image. The result maps previous -> current.
+/**
+ * @brief Estimate previous-camera to current-camera motion using OpenCV PnP RANSAC.
+ * @param previous_points Matched 3D points in the previous camera frame, in mm.
+ * @param current_pixels Corresponding pixels in the current undistorted image,
+ *        in the same order as previous_points.
+ * @param K Intrinsics for the current image, with focal lengths in pixels.
+ * @param reprojection_threshold_px Maximum pixel error used to classify inliers.
+ * @return A candidate 4x4 transform, inlier indices, and pixel-error diagnostics.
+ *         Check solved before using the transform: at least six inliers are required.
+ *         Too few points, a failed solve, or an OpenCV exception leave solved false.
+ * @throws std::invalid_argument If point counts differ, intrinsics are invalid,
+ *         or the threshold is not finite and positive.
+ */
 inline PnPMotion estimatePnPRansac(
     const std::vector<cv::Point3f>& previous_points,
     const std::vector<cv::Point2f>& current_pixels,
@@ -107,11 +129,27 @@ inline PnPMotion estimatePnPRansac(
 
 class feature_operations {
 public:
-    // Actual motion-estimation pair, with inliers green and outliers orange.
+    /**
+     * @brief Return the stored feature-match preview: green inliers and orange outliers.
+     * @return A borrowed image reference, empty until a preview is available.
+     * @note Tracking calls and reset() replace or clear the stored preview.
+     */
     const cv::Mat& motionVisualization() const { return motion_preview; }
+    /**
+     * @brief Return the stored PnP reprojection-error histogram, measured in pixels.
+     * @return A borrowed image reference, empty before tracking starts or after reset().
+     * @note Copy the image if a snapshot must survive the next tracking call.
+     */
     const cv::Mat& ransacHistogram() const { return ransac_histogram; }
 
-    // Visual descriptor matches only: independent of depth and IMU availability.
+    /**
+     * @brief Detect ORB features and draw matches against the previous preview frame.
+     * @param frame A nonempty CV_8UC3 BGR or CV_8UC1 grayscale image.
+     * @return A BGR match image, or a keypoint image on the first preview call.
+     * @throws std::invalid_argument If the image is empty or has an unsupported type.
+     * @note Updates only the descriptor-preview reference; no depth or IMU is needed,
+     *       and the motion estimator's last accepted reference is unchanged.
+     */
     cv::Mat drawFeatureMatches(const cv::Mat& frame) {
         if (frame.empty() || (frame.type() != CV_8UC3 && frame.type() != CV_8UC1))
             throw std::invalid_argument("Expected a BGR or grayscale image");
@@ -133,36 +171,57 @@ public:
         return visualization;
     }
 
-    // Accept DepthAI frames directly; convert inputs inside this header.
+    /**
+     * @brief Convert SDK frames and intrinsics, then estimate motion with the cv::Mat overload.
+     * @param frame Color frame, already undistorted and aligned with depth.
+     * @param depth Matching uint16 depth frame, with distances in mm and zero invalid.
+     * @param time Image capture timestamp in device-clock seconds; used for diagnostics.
+     * @param K A 3x3 camera-intrinsics array matching the image geometry.
+     * @param reprojection_threshold_px PnP RANSAC's inlier threshold in pixels.
+     * @return Previous-camera to current-camera transform and its translation in mm.
+     *         The first accepted call returns identity and zero translation.
+     * @throws std::invalid_argument If pointers, image formats, timestamp, or calibration are invalid.
+     * @throws MotionEstimationError If depth, features, or PnP inliers are insufficient.
+     */
     std::pair<Eigen::Matrix4f, Eigen::Vector3f> get_transformation_matrix(
-        const std::shared_ptr<dai::ImgFrame>& frame,
-        const std::shared_ptr<dai::ImgFrame>& depth,
-        const std::optional<Pose>& latest,
-        const std::vector<std::vector<float>>& K,
-        const Eigen::Matrix3d& camera_from_imu,
+        const std::shared_ptr<dai::ImgFrame>& frame,  // color frame
+        const std::shared_ptr<dai::ImgFrame>& depth,  // depth frame
+        double time,  // time
+        const std::vector<std::vector<float>>& K,  // camera intrinsics
         double reprojection_threshold_px = 3.0)
     {
-        feature_input::validate(frame, depth, latest);
+        feature_input::validate(frame, depth); 
         return get_transformation_matrix(
-            frame->getCvFrame(), depth->getFrame(), *latest,
-            feature_input::intrinsics(K), camera_from_imu, reprojection_threshold_px);
+            frame->getCvFrame(), depth->getFrame(), time,
+            feature_input::intrinsics(K), reprojection_threshold_px);
     }
 
-    // PnP experiment: rotation and translation come from visual correspondences.
-    // IMU arguments are retained for compatibility; they do not constrain PnP.
-    // Images must be undistorted/aligned, with K matching their geometry.
-    // Returns previous-camera -> current-camera; translation is in mm.
-    // First call establishes the reference and returns identity.
-    // Failed estimates throw and retain the last successful reference.
+    /**
+     * @brief Match ORB features, back-project reference pixels, and estimate a rigid transform.
+     * @param frame Nonempty CV_8UC3 BGR or CV_8UC1 grayscale image.
+     * @param depth Aligned CV_16UC1 depth of equal size, in mm; zero means invalid depth.
+     * @param time Image capture timestamp in seconds, used only for reference-age diagnostics.
+     * @param K Intrinsics for this undistorted image, with focal lengths in pixels.
+     * @param reprojection_threshold_px Maximum reprojection error for a PnP inlier.
+     * @return A pair containing the 4x4 previous-camera to current-camera transform
+     *         and its 3D translation in mm. The first accepted call returns identity/zero.
+     * @throws std::invalid_argument If inputs have invalid formats or numeric values.
+     * @throws MotionEstimationError If depth, features, or PnP inliers are insufficient.
+     * @note Requires spatially aligned, undistorted inputs. Only matched reference pixels
+     *       need depth. Successful calls replace the tracking reference; failures retain it.
+     *       Updates the match preview and histogram without using IMU orientation.
+     */
     std::pair<Eigen::Matrix4f, Eigen::Vector3f> get_transformation_matrix(
         const cv::Mat& frame,
         const cv::Mat& depth,
-        const Pose& latest,
+        double time,
         const Eigen::Matrix3d& K,
-        const Eigen::Matrix3d& /*camera_from_imu*/,
         double reprojection_threshold_px = 3.0)
     {
-        motion_preview.release();
+        // motion preview is the feature matching diagnostic visualization. this clears it
+        // motion preview is a class variable for feature ops
+        motion_preview.release();  
+        // instantiates the 
         RansacDiagnostics waiting;
         waiting.reprojection_error = true;
         ransac_histogram = drawRansacHistogram(waiting,reprojection_threshold_px,
@@ -170,9 +229,9 @@ public:
         if (frame.empty() || (frame.type() != CV_8UC3 && frame.type() != CV_8UC1) ||
             depth.empty() || depth.type() != CV_16UC1 || frame.size() != depth.size())
             throw std::invalid_argument("Expected aligned image and uint16 depth in mm");
-        if (!K.allFinite() || K(0,0) <= 0 || K(1,1) <= 0 ||
+        if (!std::isfinite(time) || !K.allFinite() || K(0,0) <= 0 || K(1,1) <= 0 ||
             !std::isfinite(reprojection_threshold_px) || reprojection_threshold_px <= 0)
-            throw std::invalid_argument("Invalid intrinsics or PnP reprojection threshold");
+            throw std::invalid_argument("Invalid timestamp, intrinsics, or PnP reprojection threshold");
         // Never save an all-zero first frame as the permanent tracking reference.
         if (cv::countNonZero(depth) == 0)
             throw MotionEstimationError("Depth map has 0 valid pixels; reference not updated");
@@ -232,7 +291,7 @@ public:
                 std::string(motion.solved ? "PnP ACCEPTED" : "PnP REJECTED") +
                 " | 3D-2D pairs=" + std::to_string(previous_points.size()) +
                 " inliers=" + std::to_string(motion.inliers.size()) +
-                " | ref age=" + std::to_string(latest.time - *reference_time) + " s");
+                " | ref age=" + std::to_string(time - *reference_time) + " s");
             if (!motion.solved)
                 throw MotionEstimationError(
                     "PnP motion rejected: descriptor matches=" + std::to_string(matches.size()) +
@@ -248,11 +307,15 @@ public:
         previousDescriptors = descriptors.clone();
         previousKeypoints = std::move(keypoints);
         previousDepth = depth.clone();
-        reference_time = latest.time;
+        reference_time = time;
         previousK = K;
         return {transform, Eigen::Vector3f(transform.block<3, 1>(0, 3))};
     }
 
+    /**
+     * @brief Clear both tracking and descriptor-preview references and all diagnostic images.
+     * @note The next accepted tracking call establishes a new origin and returns identity.
+     */
     void reset() {
         ransac_histogram.release();
         motion_reference_gray.release();
@@ -279,8 +342,13 @@ private:
     std::optional<double> reference_time;
     Eigen::Matrix3d previousK;
 
-    // Lowe's ratio test removes ambiguous matches in each direction; requiring
-    // mutual agreement prevents several reference features sharing one match.
+    /**
+     * @brief Keep mutual ORB descriptor matches that pass the 0.75 ratio test both ways.
+     * @param reference ORB descriptor rows belonging to the reference image.
+     * @param current ORB descriptor rows belonging to the current image.
+     * @return Matches with queryIdx in reference and trainIdx in current; empty if
+     *         either image has fewer than two descriptors or no matches survive filtering.
+     */
     std::vector<cv::DMatch> matchDescriptors(const cv::Mat& reference,
                                             const cv::Mat& current) {
         std::vector<cv::DMatch> matches;
@@ -288,6 +356,7 @@ private:
         std::vector<std::vector<cv::DMatch>> forward, backward;
         matcher.knnMatch(reference, current, forward, 2);
         matcher.knnMatch(current, reference, backward, 2);
+        /** @brief Reject ambiguous neighbors unless the best distance is below 0.75 of the second. */
         const auto passesRatio = [](const auto& candidates) {
             return candidates.size() >= 2 &&
                    candidates[0].distance < 0.75f*candidates[1].distance;
@@ -302,6 +371,15 @@ private:
         return matches;
     }
 
+    /**
+     * @brief Store a preview of the actual reference/current pair used for motion estimation.
+     * @param gray Current grayscale image at its original resolution.
+     * @param keypoints Keypoints detected in gray.
+     * @param matches Reference-to-current matches to draw in orange.
+     * @param inlier_indices Indices into matches to redraw in green.
+     * @param status Diagnostic text overlaid on the preview.
+     * @pre Match indices refer to valid keypoints, and inlier indices refer to valid matches.
+     */
     void makeMotionVisualization(
         const cv::Mat& gray, const std::vector<cv::KeyPoint>& keypoints,
         const std::vector<cv::DMatch>& matches,
@@ -311,7 +389,14 @@ private:
             gray,keypoints,matches,inlier_indices,status);
     }
 
-    // Convert pixel coordinates and valid Z depth into camera-local XYZ in mm.
+    /**
+     * @brief Convert a feature pixel and its Z depth into camera-local XYZ in mm.
+     * @param pixel Subpixel feature location; depth lookup uses the nearest integer pixel.
+     * @param depth CV_16UC1 depth map in mm, with zero representing invalid depth.
+     * @param K Intrinsics for the image, with finite, positive focal lengths.
+     * @param[out] point Back-projected position, assigned only on success.
+     * @return False if the depth lookup is outside the image or the sampled depth is zero.
+     */
     static bool backProject(const cv::Point2f& pixel, const cv::Mat& depth,
                             const Eigen::Matrix3d& K, Eigen::Vector3d& point) {
         const int u = cvRound(pixel.x), v = cvRound(pixel.y);
@@ -324,20 +409,32 @@ private:
     }
 };
 
+/**
+ * @brief Build a camera-local colored point cloud from aligned color and depth images.
+ * @param color Nonempty CV_8UC3 BGR image.
+ * @param depth Equal-sized CV_16UC1 or CV_32FC1 depth map, in mm for either type.
+ * @param time Finite image capture timestamp in device-clock seconds.
+ * @param K Intrinsics matching the color/depth image geometry.
+ * @param matrix Camera-to-world transform stored for later use; not applied here.
+ * @return A frame with time, transform, and a 6xN local cloud of [X,Y,Z,R,G,B]
+ *         columns. XYZ is in mm and RGB is in 0..255. Nonpositive or nonfinite
+ *         depths are skipped; N may be zero.
+ * @throws std::invalid_argument If image types/sizes, timestamp, or intrinsics are invalid.
+ */
 inline FramePointcloud toFramePointCloud(
     const cv::Mat& color,
     const cv::Mat& depth,
-    const Pose& imu_pose,
+    double time,
     const Eigen::Matrix3d& K,
     const Eigen::Matrix4f& matrix)
 {
     // Floating depth maps, when provided, are also expressed in mm.
     if (color.empty() || color.type() != CV_8UC3 || depth.empty() ||
         (depth.type() != CV_16UC1 && depth.type() != CV_32FC1) ||
-        color.size() != depth.size() || !K.allFinite() || K(0,0) <= 0 || K(1,1) <= 0)
-        throw std::invalid_argument("Expected aligned BGR and uint16/float depth in mm");
+        color.size() != depth.size() || !std::isfinite(time) || !K.allFinite() || K(0,0) <= 0 || K(1,1) <= 0)
+        throw std::invalid_argument("Expected aligned BGR, uint16/float depth in mm, and a finite timestamp");
     FramePointcloud frame;
-    frame.imu_pose = imu_pose;
+    frame.time = time;
     frame.transformation_matrix = matrix;
 
     const double fx = K(0, 0);
@@ -374,14 +471,24 @@ inline FramePointcloud toFramePointCloud(
     return frame;
 }
 
+/**
+ * @brief Convert SDK images and intrinsics, then build a camera-local colored cloud.
+ * @param color Color frame that can be converted to a CV_8UC3 BGR image.
+ * @param depth Spatially aligned depth frame with distances in mm.
+ * @param time Image capture timestamp in device-clock seconds.
+ * @param K A 3x3 intrinsics array matching the images.
+ * @param matrix Camera-to-world transform to store without applying it to local points.
+ * @return A timestamped frame containing valid local XYZ/RGB columns.
+ * @throws std::invalid_argument If a pointer is null or converted inputs are invalid.
+ */
 inline FramePointcloud toFramePointCloud(
     const std::shared_ptr<dai::ImgFrame>& color,
     const std::shared_ptr<dai::ImgFrame>& depth,
-    const std::optional<Pose>& imu_pose,
+    double time,
     const std::vector<std::vector<float>>& K,
     const Eigen::Matrix4f& matrix)
 {
-    feature_input::validate(color, depth, imu_pose);
+    feature_input::validate(color, depth);
     return toFramePointCloud(color->getCvFrame(), depth->getFrame(),
-                             *imu_pose, feature_input::intrinsics(K), matrix);
+                             time, feature_input::intrinsics(K), matrix);
 }

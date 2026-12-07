@@ -17,6 +17,10 @@ struct PointCloudFusionOptions {
     float match_distance_mm = 50.0f; // Maximum distance for confirming or updating a point.
     float voxel_size_mm = 20.0f;     // Downsample dense clouds before matching.
 
+    /**
+     * @brief Validate the matching radius and voxel width, both measured in mm.
+     * @throws std::invalid_argument If either distance is nonfinite or not positive.
+     */
     void validate() const {
         if (!std::isfinite(match_distance_mm) || match_distance_mm <= 0 ||
             !std::isfinite(voxel_size_mm) || voxel_size_mm <= 0)
@@ -33,10 +37,19 @@ struct PointAccumulator {
     Sum sum = Sum::Zero();
     std::size_t count = 0;
 
+    /**
+     * @brief Add one XYZ/RGB sample to the double-precision sum and increment its count.
+     * @param point A finite [X,Y,Z,R,G,B] sample; XYZ is in mm.
+     */
     void add(const Point& point) {
         sum += point.cast<double>();
         ++count;
     }
+    /**
+     * @brief Compute the arithmetic mean of all accumulated XYZ and RGB values.
+     * @return One float sample with the same units as the inputs.
+     * @pre At least one sample has been added.
+     */
     Point average() const {
         return (sum / static_cast<double>(count)).cast<float>();
     }
@@ -44,11 +57,13 @@ struct PointAccumulator {
 
 struct Cell {
     int64_t x, y, z;
+    /** @brief Return whether all three spatial-cell coordinates match. */
     bool operator==(const Cell& other) const {
         return x == other.x && y == other.y && z == other.z;
     }
 };
 struct CellHash {
+    /** @brief Hash all three cell coordinates for use in spatial lookup tables. */
     std::size_t operator()(const Cell& cell) const {
         std::size_t hash = std::hash<int64_t>{}(cell.x);
         hash ^= std::hash<int64_t>{}(cell.y) + 0x9e3779b9 + (hash << 6) + (hash >> 2);
@@ -56,6 +71,12 @@ struct CellHash {
         return hash;
     }
 };
+/**
+ * @brief Find the spatial bin containing a 3D point using floor(point / size).
+ * @param point XYZ coordinates in mm; negative coordinates are supported.
+ * @param size Positive, finite bin width in mm.
+ * @return Integer cell coordinates, or nullopt for nonfinite/out-of-range coordinates.
+ */
 inline std::optional<Cell> cellFor(const Eigen::Vector3f& point, float size) {
     int64_t coordinates[3];
     for (int axis=0; axis<3; ++axis) {
@@ -67,7 +88,13 @@ inline std::optional<Cell> cellFor(const Eigen::Vector3f& point, float size) {
     return Cell{coordinates[0], coordinates[1], coordinates[2]};
 }
 
-// Average dense samples within small spatial bins before nearest-neighbor matching.
+/**
+ * @brief Reduce dense samples to one averaged XYZ/RGB point per occupied voxel.
+ * @param cloud A 6xN cloud of [X,Y,Z,R,G,B] columns, with XYZ in mm.
+ * @param size Positive, finite voxel width in mm.
+ * @return A new cloud of voxel means; nonfinite or unindexable samples are ignored.
+ * @note Does not treat world Z as depth or reject finite points behind the world origin.
+ */
 inline PointCloudMatrix voxelAverage(const PointCloudMatrix& cloud, float size) {
     std::unordered_map<Cell, std::size_t, CellHash> cells;
     std::vector<PointAccumulator> bins;
@@ -86,7 +113,15 @@ inline PointCloudMatrix voxelAverage(const PointCloudMatrix& cloud, float size) 
     return result;
 }
 
-// Only camera-local Z is depth. World Z may legitimately be zero or negative.
+/**
+ * @brief Filter invalid camera-local samples and transform surviving XYZ into world space.
+ * @param frame A local XYZ/RGB cloud and its camera-to-world transformation matrix.
+ * @return A world-space cloud in mm, with RGB clamped to 0..255. Samples with
+ *         nonfinite values or nonpositive local Z are discarded before transforming;
+ *         nonfinite transformed samples are also discarded.
+ * @throws std::invalid_argument If the world transform contains nonfinite values.
+ * @note World Z may legitimately be zero or negative; only local Z represents depth.
+ */
 inline PointCloudMatrix validWorldPoints(const FramePointcloud& frame) {
     if (!frame.transformation_matrix.allFinite())
         throw std::invalid_argument("Frame has a non-finite world transform");
@@ -110,15 +145,33 @@ inline PointCloudMatrix validWorldPoints(const FramePointcloud& frame) {
 // The referenced cloud must stay unchanged while this index is being searched.
 class RadiusIndex {
 public:
+    /**
+     * @brief Build a spatial index for nearest-neighbor searches within a fixed radius.
+     * @param cloud Borrowed point matrix, with XYZ coordinates in mm.
+     * @param radius Positive, finite search radius and cell width in mm.
+     * @param count Number of initial columns to index; negative means all columns.
+     * @pre cloud outlives this index, and indexed point positions remain unchanged
+     *      while it is queried. Additional columns can be indexed with insert().
+     */
     RadiusIndex(const PointCloudMatrix& cloud, float radius, Eigen::Index count = -1)
         : cloud_(cloud), radius_(radius) {
         const Eigen::Index size = count < 0 ? cloud.cols() : std::min(count, cloud.cols());
         for (Eigen::Index i=0; i<size; ++i) insert(i);
     }
+    /**
+     * @brief Index an existing cloud column, ignoring unindexable coordinates.
+     * @param i Valid column index in the borrowed cloud.
+     * @note Existing point positions must not move after they have been indexed.
+     */
     void insert(Eigen::Index i) {
         if (auto key = cellFor(cloud_.col(i).head<3>(), radius_))
             cells_[*key].push_back(i);
     }
+    /**
+     * @brief Find the closest indexed point within the configured radius, inclusively.
+     * @param query XYZ position in mm.
+     * @return A cloud column index, or nullopt if no point is near enough or query is invalid.
+     */
     std::optional<Eigen::Index> nearest(const Eigen::Vector3f& query) const {
         auto key = cellFor(query, radius_);
         if (!key) return std::nullopt;
@@ -148,8 +201,16 @@ private:
 };
 } // namespace pointcloud_fusion_detail
 
-// Fuse two newly accepted frames in world coordinates. Keep only mutual nearest
-// neighbors within match_distance_mm; average XYZ and RGB, discard unmatched points.
+/**
+ * @brief Confirm overlapping points between two accepted frames in world coordinates.
+ * @param first First local cloud with its camera-to-world transform.
+ * @param second Second local cloud with its camera-to-world transform.
+ * @param options Matching radius and voxel width, in mm.
+ * @return A world-space 6xN cloud averaging XYZ/RGB for mutual nearest neighbors
+ *         within the matching radius after voxel downsampling. Unmatched points
+ *         are discarded; an empty or nonoverlapping pair contributes no points.
+ * @throws std::invalid_argument If fusion options or a frame transform are invalid.
+ */
 inline PointCloudMatrix mergePointClouds(
     const FramePointcloud& first, const FramePointcloud& second,
     const PointCloudFusionOptions& options = {})
@@ -176,16 +237,39 @@ inline PointCloudMatrix mergePointClouds(
 // New locations are added only after surviving the two-frame confirmation step.
 class ConfirmedPointCloudMap {
 public:
+    /**
+     * @brief Create an empty global map using the supplied fusion distances in mm.
+     * @param options Matching radius for deduplication and voxel width for downsampling.
+     * @throws std::invalid_argument If either fusion distance is nonfinite or not positive.
+     */
     explicit ConfirmedPointCloudMap(PointCloudFusionOptions options = {}) : options_(options) {
         options_.validate();
     }
+    /**
+     * @brief Access the current global XYZ/RGB cloud, with positions in mm.
+     * @return A borrowed const matrix reference; contents change after merging or clearing.
+     */
     const PointCloudMatrix& points() const { return points_; }
+    /**
+     * @brief Access averaging weights corresponding to the global cloud's columns.
+     * @return A borrowed weight vector; each contributing pair sample adds two observations.
+     * @note These are fusion weights after downsampling, not raw pixel counts.
+     */
     const std::vector<double>& observationWeights() const { return weights_; }
+    /** @brief Return how many downsampled inputs updated existing map points in the last merge. */
     std::size_t lastMatchedCount() const { return last_matched_; }
+    /** @brief Return how many new map columns were added by the last merge after deduplication. */
     std::size_t lastAddedCount() const { return last_added_; }
 
-    // Input must already be pair-confirmed in world coordinates; no depth test
-    // is applied to world Z, which can legitimately be negative.
+    /**
+     * @brief Merge a pair-confirmed world cloud into the persistent global map.
+     * @param pair A 6xN world-space XYZ/RGB cloud in mm, already confirmed by two frames.
+     * @return Number of valid, voxel-averaged input samples processed, not the number
+     *         of new map points. Returns zero when there are no valid inputs.
+     * @note Updates nearby map points with weighted averages and adds averaged representatives
+     *       for new locations. Incoming duplicates are grouped before insertion. Each pair
+     *       sample has weight two. Updates the last-match/add counters; world Z is not depth.
+     */
     std::size_t mergeConfirmed(const PointCloudMatrix& pair) {
         using namespace pointcloud_fusion_detail;
         last_matched_ = last_added_ = 0;
@@ -234,6 +318,10 @@ public:
         }
         return incoming.cols();
     }
+    /**
+     * @brief Remove all map points and averaging weights and reset merge counters.
+     * @note Fusion options are preserved so the map can be seeded by a new confirmed pair.
+     */
     void clear() {
         points_.resize(6,0); weights_.clear();
         last_matched_ = last_added_ = 0;

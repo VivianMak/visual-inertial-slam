@@ -62,8 +62,6 @@ private:
     std::shared_ptr<dai::MessageQueue> depth_queue;
     std::shared_ptr<dai::MessageQueue> imu_queue;
 
-    Eigen::Matrix3d camera_from_imu = Eigen::Matrix3d::Identity();
-
     // GLOBAL VARIABLES ~~~~~~~~~~~~~~~
 
     // History of pose (global frame)
@@ -103,8 +101,7 @@ private:
     std::size_t accepted_frames=0;
 
     void reset_tracking();
-    void store_frame(const ImagePair& images, const Pose& pose,
-                     const Eigen::Matrix4f& relative);
+    void store_frame(const ImagePair& images, const Eigen::Matrix4f& relative);
     void fuse_cloud_pair();
     void print_mapping_status() const;
 

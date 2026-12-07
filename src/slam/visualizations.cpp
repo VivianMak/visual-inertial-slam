@@ -173,17 +173,26 @@ Visualizations::~Visualizations() = default;
 bool Visualizations::renderOnce() { return impl_->viewer.renderOnce(); }
 
 bool Visualizations::showDepth(const cv::Mat& depth, double rgb_depth_delta_ms) {
+    // makes a matrix of valid depths which are those which are not 0
     const cv::Mat valid = depth != 0;
+    // counts pixels not equal to 0
     const int count = cv::countNonZero(valid);
+    // finds the minimum ad maximum depth to make a heatmap
     double min_depth=0, max_depth=0;
     if (count) cv::minMaxLoc(depth,&min_depth,&max_depth,nullptr,nullptr,valid);
     cv::Mat scaled, preview;
+    // scaling depth in mm to color value from 0 to 255.
+    //  CV_8U is a 8 bit integer which stores values from 0 to 255
     depth.convertTo(scaled,CV_8U,255.0/5000.0);
+    // converts matrix to colotmap stored in preview
     cv::applyColorMap(scaled,preview,cv::COLORMAP_TURBO);
+    // makes pixels with undefined depth black
     preview.setTo(cv::Scalar(0,0,0),depth==0);
+    // adds text to plot
     cv::putText(preview,"Valid depth: "+std::to_string(count)+"/"+
         std::to_string(depth.total()),cv::Point(10,25),
         cv::FONT_HERSHEY_SIMPLEX,0.5,cv::Scalar(255,255,255),1,cv::LINE_AA);
+    // shows heatmap image
     cv::imshow("Depth (0-5 m)",preview);
     if (Clock::now()-impl_->last_depth_status >= std::chrono::seconds(1)) {
         std::cout << "Depth: " << count << "/" << depth.total()
@@ -192,17 +201,22 @@ bool Visualizations::showDepth(const cv::Mat& depth, double rgb_depth_delta_ms) 
                   << " mm, RGB-depth delta=" << rgb_depth_delta_ms << " ms" << std::endl;
         impl_->last_depth_status = Clock::now();
     }
+    // keeps the plot open. 
     const int key=cv::waitKey(1);
+    // opens a window. if window opens successfully returns true if windows does not open successfully return false. 
     return key!=27 && cv::getWindowProperty("Feature Matches",cv::WND_PROP_VISIBLE)>=1;
 }
 void Visualizations::showWaiting(const cv::Mat& color, bool missing_pose) {
+    // add text to the images that it is waiting for aligned images.
     cv::Mat waiting=color.clone();
     cv::putText(waiting,missing_pose ? "Waiting for IMU coverage at image time" :
         "Waiting for synchronized RGB/depth",cv::Point(10,25),
         cv::FONT_HERSHEY_SIMPLEX,0.5,cv::Scalar(0,255,255),1);
+    // add text to the feature matches that it is waiting for aligned images
     cv::imshow("Feature Matches",waiting);
     RansacDiagnostics waiting_diagnostics;
     waiting_diagnostics.reprojection_error=true;
+    // add text to the ransac histogram that it is waiting for aligned images
     cv::imshow("RANSAC Histogram",drawRansacHistogram(waiting_diagnostics,
         3.0,"Waiting for synchronized images and image-time IMU pose"));
 }
