@@ -187,8 +187,11 @@ void SLAM::run() {
 
         // CALL FEATURE DETCTION 
         if (!latest) continue;
+        // define transformation matrix which is the rotation matrix x the transaltion matrix
         Eigen::Matrix4f transformation_matrix;
         Eigen::Vector3f translation;
+        // get the matrix using feature detection and the imu. If it is unable to estimate the matrix the function 
+        // outputs a error which is caught and the frame is skipped.
         try {
             auto motion = feature_ops.get_transformation_matrix(
                 cam_frame, depth_frame, latest, K, camera_from_imu);
@@ -198,6 +201,7 @@ void SLAM::run() {
             std::cerr << "Skipping frame: " << error.what() << '\n';
             continue;
         }
+        // adds the pointcloud to a array of pointclouds
         pointclouds.push_back(toFramePointCloud(cam_frame,depth_frame,latest,K, transformation_matrix));
         
 
@@ -205,12 +209,14 @@ void SLAM::run() {
         update_pose_history(*latest, translation.cast<double>());
 
         // PLOT IN VISUALIZER
-        
+        // calls a function to merge all the pointclouds into a big pointcloud.
         Eigen::Matrix<float, 6, Eigen::Dynamic> world = mergePointClouds(pointclouds);
+        // print log
         std::cout << "Frame points: "
                   << pointclouds.back().untransformed_frame_pointcloud.cols()
                   << " | World points: " << world.cols() << '\n';
 
+        // display the points. 
         std::vector<Point> displayPoints;
         displayPoints.reserve(world.cols());
 
