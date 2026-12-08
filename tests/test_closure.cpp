@@ -56,3 +56,52 @@ TEST(LoopClosure, adding_points)
     EXPECT_EQ(detector.cloud().kdtree_get_point_count(), 3);
     EXPECT_EQ(detector.cloud().ids, (std::vector<size_t>{0, 2, 4}));
 }
+
+TEST(LoopClosure, rectangle_closure){
+
+    std::deque<Pose> history;
+    LoopDetector detector(&history);
+
+    // adjust the detector config IGNORE_HISTORY to be 2
+
+    // Generate poses sunch that you travel in a
+    // 2 by 4m rectangle with 1m incremental steps
+    // push these poses to history
+    // plot this
+
+    // Check size of history - it should be 12 steps total
+
+    std::vector<bool> closures;
+
+    // Loop through the history
+    for (size_t i = 0; i < history.size(); i++){
+        closure.pushback(detector.detected_loop_closure());
+        std::cout << "Iteration " << i << ": " << closure << " \n";
+    }
+
+    // Check size of kd tree - it should be 10 nodes
+    // The loop closure should be printed
+
+    // Plot poses and 
+
+
+    // for each point, it should be added to the tree
+    // query the last point for detected_loop_closure
+    // it should return true and print the matched pose - which is the starting point
+
+}
+
+
+TEST(LoopClosure, off_rectangle_closure){
+
+    // todo generate a bunch of poses assuming you travel in a 2 by 4m rectangle in 1m increments
+    // push these poses to history
+    // the very last point should be 0.2m off of the original point to test the kd tree
+    // show the plot for this? -  is it possible live.
+
+
+    // for each point, it should be added to the tree since it is below the distance delay
+    // query the last point for detected_loop_closure
+    // it should return true and print the matched pose - which is the starting point
+    
+}

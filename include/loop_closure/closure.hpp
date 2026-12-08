@@ -62,6 +62,8 @@ namespace LOOP_CLOSURE{
         // Returns whether the pose was added
         bool add_point(size_t history_idx);
 
+        bool detected_loop_closure();
+
     private:
 
         const LoopClosureConfigs _config;
@@ -69,6 +71,9 @@ namespace LOOP_CLOSURE{
         // _cloud must be declared before _tree: the tree holds a reference to it
         PoseCloud _cloud;
         NF_KDTree _tree{3, _cloud};
+
+        // Storing a list of matched frames (current frame, matched to previous frame)
+        std::vector<std::tuple<int, int>> _matched_frame_ids;
 
     }; // class LoopDetector
 

@@ -93,6 +93,11 @@ TEST(PoseType, helper_funcs)
     EXPECT_TRUE(back.q.toRotationMatrix().isApprox(rotation));
     EXPECT_TRUE(back.t.isApprox(translation));
     EXPECT_NEAR(back.q.norm(), 1.0, 1e-12);
+
+    // todo
+    // test the euclidean distance starting from 0,0,0
+    // apply transformation
+    // make sure the euclidean distance is the hypotenuse
 }
 
 // TODO
