@@ -59,6 +59,21 @@ TEST(LoopClosure, adding_points)
     EXPECT_EQ(detector.cloud().ids, (std::vector<size_t>{0, 2, 4}));
 }
 
+// TEST(LoopClosure, testing_config_values){
+
+//     // DISTANCE DELAY
+
+
+//     // IGNORE HISTORY
+
+
+//     // CLOSURE_DIST_THRES
+
+
+//     // CLOSURE_FEATURE_THRES
+    
+// }
+
 TEST(LoopClosure, rectangle_closure){
 
     // Generate poses to make a closed rectangle (Claude)
@@ -116,16 +131,60 @@ TEST(LoopClosure, rectangle_closure){
 }
 
 
-// TEST(LoopClosure, off_rectangle_closure){
+TEST(LoopClosure, off_rectangle_closure){
+    // SHOULD BE RIGHT BEFORE THRESHOLD (0.1 off)
 
-//     // todo generate a bunch of poses assuming you travel in a 2 by 4m rectangle in 1m increments
-//     // push these poses to history
-//     // the very last point should be 0.2m off of the original point to test the kd tree
-//     // show the plot for this? -  is it possible live.
+    // Generate poses to make a closed rectangle (Claude)
+    // Camera z axis (viewing direction) facing each direction of travel
+    using Eigen::Quaterniond, Eigen::Vector3d;
+    const Quaterniond face_px = Quaterniond::FromTwoVectors(Vector3d::UnitZ(),  Vector3d::UnitX());  // +x
+    const Quaterniond face_py = Quaterniond::FromTwoVectors(Vector3d::UnitZ(),  Vector3d::UnitY());  // +y
+    const Quaterniond face_nx = Quaterniond::FromTwoVectors(Vector3d::UnitZ(), -Vector3d::UnitX());  // -x
+    const Quaterniond face_ny = Quaterniond::FromTwoVectors(Vector3d::UnitZ(), -Vector3d::UnitY());  // -y
 
+    // 2 by 4m rectangle, 1m steps: (0,0) -> (4,0) -> (4,2) -> (0,2) -> (0,0)
+    const std::vector<Pose> rectangle = {
+        Pose{.time =  0, .q = face_px, .t = Vector3d(0, 0, 0)},   // start
+        Pose{.time =  1, .q = face_px, .t = Vector3d(1, 0, 0)},
+        Pose{.time =  2, .q = face_px, .t = Vector3d(2, 0, 0)},
+        Pose{.time =  3, .q = face_px, .t = Vector3d(3, 0, 0)},
+        Pose{.time =  4, .q = face_px, .t = Vector3d(4, 0, 0)},   // corner
+        Pose{.time =  5, .q = face_py, .t = Vector3d(4, 1, 0)},
+        Pose{.time =  6, .q = face_py, .t = Vector3d(4, 2, 0)},   // corner
+        Pose{.time =  7, .q = face_nx, .t = Vector3d(3, 2, 0)},
+        Pose{.time =  8, .q = face_nx, .t = Vector3d(2, 2, 0)},
+        Pose{.time =  9, .q = face_nx, .t = Vector3d(1, 2, 0)},
+        Pose{.time = 10, .q = face_nx, .t = Vector3d(0, 2, 0)},   // corner
+        Pose{.time = 11, .q = face_ny, .t = Vector3d(0, 1, 0)},
+        Pose{.time = 12, .q = face_ny, .t = Vector3d(0, 0.6, 0)},   // back at start -> loop closure
+    };
 
-//     // for each point, it should be added to the tree since it is below the distance delay
-//     // query the last point for detected_loop_closure
-//     // it should return true and print the matched pose - which is the starting point
+    LoopClosureConfigs configs;
+    configs.IGNORE_HISTORY = 2;
+
+    std::deque<Pose> history;
+    LoopDetector detector(&history, configs);
+
+    // Plot poses
+    plotPoses(rectangle, "Rectangle loop", 0.5);
+
+    // Check that its 13 steps total
+    EXPECT_EQ(rectangle.size(), 13);
+
+    // Same as the SLAM node: push the newest pose to pose_history, then query for loop closure
+    for (size_t i = 0; i < rectangle.size(); i++){
+        history.push_back(rectangle[i]);
+        bool closure = detector.detected_loop_closure();
+        std::cout << "Iteration " << i << ": " << (closure ? "closure" : "none") << "\n";
+    }
+
+    // Tree lags IGNORE_HISTORY behind: poses 0..10 are added, 11 and 12 are not
+    EXPECT_EQ(detector.cloud().kdtree_get_point_count(), 11);
+
+    // Only one closure: the last pose (12) matched to the starting pose (0), both at (0,0,0)
+    const auto& matches = detector.matched_frame_ids();
+    ASSERT_EQ(matches.size(), 0);
+    // EXPECT_EQ(matches[0].first, 12);
+    // EXPECT_EQ(matches[0].second, 0);
     
-// }
+}
