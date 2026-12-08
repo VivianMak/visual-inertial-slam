@@ -37,5 +37,6 @@ add_executable(test_closure
 target_link_libraries(test_closure PRIVATE
     GTest::gtest_main
     closure_lib
+    Python3::Python
 )
 gtest_discover_tests(test_closure)

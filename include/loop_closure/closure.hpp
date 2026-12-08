@@ -2,6 +2,7 @@
 
 #include <deque>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "types.hpp"
@@ -64,6 +65,9 @@ namespace LOOP_CLOSURE{
 
         bool detected_loop_closure();
 
+        // Every closure found so far: {current pose_history index, matched pose_history index}
+        const std::vector<std::pair<size_t, size_t>>& matched_frame_ids() const { return _matched_frame_ids; }
+
     private:
 
         const LoopClosureConfigs _config;
@@ -73,7 +77,7 @@ namespace LOOP_CLOSURE{
         NF_KDTree _tree{3, _cloud};
 
         // Storing a list of matched frames (current frame, matched to previous frame)
-        std::vector<std::tuple<int, int>> _matched_frame_ids;
+        std::vector<std::pair<size_t, size_t>> _matched_frame_ids;
 
     }; // class LoopDetector
 

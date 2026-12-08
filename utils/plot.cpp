@@ -4,6 +4,10 @@
 #include <deque>
 #include <random>
 
+/**
+ * ALL PLOTTING CODE WAS MADE GENRATIVELY.
+ */
+
 int main()
 {
     std::mt19937 rng(std::random_device{}());

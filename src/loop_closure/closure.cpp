@@ -4,6 +4,7 @@
 #include <opencv2/core.hpp>
 #include <external_lib/nanoflann.hpp>
 
+#include <cmath>
 #include <print>
 #include <iostream>
 
@@ -37,10 +38,12 @@ namespace LOOP_CLOSURE{
      */
     bool LoopDetector::add_point(size_t history_idx){
 
-        // Check for delay
+        const std::deque<Pose>& history = *_cloud.history;
+
+        // Check for delay: distance from the last pose added to the tree
         if (!_cloud.ids.empty()) {
-            const Pose& last = *_cloud.history[history_idx - 1];
-            if ((*_cloud.history[history_idx].t - last.t).norm() < _config.DISTANCE_DELAY) 
+            const Pose& last = history[_cloud.ids.back()];
+            if (history[history_idx].euclideanDistance(last) < _config.DISTANCE_DELAY)
                 return false;
         }
 
@@ -54,17 +57,24 @@ namespace LOOP_CLOSURE{
 
     /**
      * Continously check if closest point is within a threshold.
+     *
+     * @return true if the newest pose closes a loop (match stored in _matched_frame_ids)
      */
     bool LoopDetector::detected_loop_closure(){
 
         // Check valid pointer to pose history
         if (_cloud.history == nullptr){
             std::cerr << "SLAM node's pose history not connected to loop closure.\n";
-            break;
+            return false;
         }
 
+        const std::deque<Pose>& history = *_cloud.history;
+
+        // Not enough poses yet to lag IGNORE_HISTORY behind (size_t would underflow)
+        if (history.size() <= _config.IGNORE_HISTORY) return false;
+
         // Add point to pose cloud for kd tree, a new iteration
-        if (LoopDetector::add_point(*_cloud.history->size() - 1 - _config.IGNORE_HISTORY)) {
+        if (add_point(history.size() - 1 - _config.IGNORE_HISTORY)) {
             // if the new delayed pose is added
             // begin searching for the nearest neighbor 
             // with the most recent recorded pose in pose history
@@ -76,29 +86,29 @@ namespace LOOP_CLOSURE{
             double nearest_dist_sq;
 
             // Search in kd-tree
-            size_t found = _tree.knnSearch(
-                *_cloud.history[pose_id].t.data(), // query point (.data() is Eigen's function that returns a pointer to the first element of the vector's storage)
-                1,                          // num closest
-                &nearest_idx,               // Output buffer for point indices
-                &nearest_idx_sq             // Output buffer for squared distances
-            )
+            // The dynamic tree has no knnSearch, only findNeighbors with a result set
+            nanoflann::KNNResultSet<double, size_t> result(1);     // num closest
+            result.init(&nearest_idx, &nearest_dist_sq);            // Output buffers for point index and squared distance
+            _tree.findNeighbors(result, history[pose_id].t.data()); // query point (.data() is Eigen's function that returns a pointer to the first element of the vector's storage)
+            size_t found = result.size();
 
-            // Check CLOSURE_DIST_THRESH with closest point
-            if (found == 1){
-                if (_config.CLOSURE_DIST_THRESH >= nearest_dist_sq){
+            // Check CLOSURE_DIST_THRESH with closest point (L2_Simple_Adaptor gives squared distance)
+            if (found == 1 && nearest_dist_sq <= _config.CLOSURE_DIST_THRESH * _config.CLOSURE_DIST_THRESH){
 
-                    // Add to matched frames
-                    _matched_frame_ids.emplace_back(pose_id, nearest_idx);
+                // Tree index -> pose_history index
+                size_t match_id = _cloud.ids[nearest_idx];
 
-                    // Print to terminal the current pose vs nearest pose
-                    std::cout << "[LOOP CLOSURE] Detected with matched frames" << pose_id << "and" << nearest_idx << ".\n";
-                    std::cout << "  Current pose: t: " << *_cloud.history[pose_id].t << " .\n";
-                    std::cout << "  Matched pose: t: " << *_cloud.history[nearest_idx].t << " .\n";
-                    std::cout << "[LOOP CLOSURE] Matched frames resulted in a squared distance of " << nearest_dist_sq << " .\n";
+                // Add to matched frames
+                _matched_frame_ids.emplace_back(pose_id, match_id);
 
-                    // Closure detected
-                    return true;
-                }
+                // Print to terminal the current pose vs nearest pose
+                std::println("[LOOP CLOSURE] Detected with matched frames {} and {}.", pose_id, match_id);
+                std::cout << "  Current pose: t: " << history[pose_id].t.transpose() << "\n";
+                std::cout << "  Matched pose: t: " << history[match_id].t.transpose() << "\n";
+                std::println("  Distance: {} m", std::sqrt(nearest_dist_sq));
+
+                // Closure detected
+                return true;
             }
 
         } else {

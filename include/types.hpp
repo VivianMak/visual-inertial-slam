@@ -29,7 +29,7 @@ struct Pose {
 
     // TODO write test for this
     // Calculate euclidean distance with current and other translations
-    double euclideanDistance(const Pose& other){
+    double euclideanDistance(const Pose& other) const {
         // unsquared distance
         return (other.t - t).norm();
     }
