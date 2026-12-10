@@ -2,6 +2,7 @@
 #include <Eigen/Geometry>
 #include <cmath>
 
+#include "params.hpp"
 #include "plot/plot.hpp"
 #include "types.hpp"
 #include "loop_closure/closure.hpp"
@@ -59,20 +60,63 @@ TEST(LoopClosure, adding_points)
     EXPECT_EQ(detector.cloud().ids, (std::vector<size_t>{0, 2, 4}));
 }
 
-// TEST(LoopClosure, testing_config_values){
+TEST(LoopClosure, testing_config_values){
 
-//     // DISTANCE DELAY
+    // Make some fake poses
+    Eigen::Quaterniond world_up = Eigen::Quaterniond::FromTwoVectors(Eigen::Vector3d::UnitX(), Eigen::Vector3d::UnitZ()); // +z
 
+    // 10 linear poses along +x, 1m apart: (0,0,0) -> (9,0,0)
+    std::deque<Pose> history = {
+        Pose{.time = 0, .q = world_up, .t = Eigen::Vector3d(0, 0, 0)},
+        Pose{.time = 1, .q = world_up, .t = Eigen::Vector3d(1, 0, 0)},
+        Pose{.time = 2, .q = world_up, .t = Eigen::Vector3d(2, 0, 0)},
+        Pose{.time = 3, .q = world_up, .t = Eigen::Vector3d(3, 0, 0)},
+        Pose{.time = 4, .q = world_up, .t = Eigen::Vector3d(4, 0, 0)},
+        Pose{.time = 5, .q = world_up, .t = Eigen::Vector3d(5, 0, 0)},
+        Pose{.time = 6, .q = world_up, .t = Eigen::Vector3d(6, 0, 0)},
+        Pose{.time = 7, .q = world_up, .t = Eigen::Vector3d(7, 0, 0)},
+        Pose{.time = 8, .q = world_up, .t = Eigen::Vector3d(8, 0, 0)},
+        Pose{.time = 9, .q = world_up, .t = Eigen::Vector3d(9, 0, 0)},
+    };
 
-//     // IGNORE HISTORY
+    // DISTANCE_DELAY
+    // Call add_point directly, so IGNORE_HISTORY plays no part.
+    // A pose is only added once it is >= DISTANCE_DELAY (1.5m) from the last added pose.
+    // Poses are 1m apart, so every 2nd pose is added.
+    {
+        LoopDetector detector(&history, {.DISTANCE_DELAY = 1.5});
 
+        for (size_t i = 0; i < history.size(); i++){
+            EXPECT_EQ(detector.add_point(i), i % 2 == 0) << "pose " << i;
+        }
+        EXPECT_EQ(detector.cloud().ids, (std::vector<size_t>{0, 2, 4, 6, 8}));
+    }
 
-//     // CLOSURE_DIST_THRES
+    // IGNORE_HISTORY
+    // DISTANCE_DELAY (0.1m) is below the 1m spacing, so every pose passes the delay check
+    // and only IGNORE_HISTORY decides what is in the tree.
+    // detected_loop_closure only looks at the newest pose, so push poses in one at a time like the SLAM node.
+    // After pushing pose i, the tree holds poses 0 .. i - IGNORE_HISTORY: the newest IGNORE_HISTORY poses are never searched.
+    {
+        const size_t ignore = 2;
+        std::deque<Pose> live_history;
+        LoopDetector detector(&live_history, {.DISTANCE_DELAY = 0.1, .IGNORE_HISTORY = ignore});
 
+        for (size_t i = 0; i < history.size(); i++){
+            live_history.push_back(history[i]);
 
-//     // CLOSURE_FEATURE_THRES
-    
-// }
+            // Straight line: never comes back near an old pose
+            EXPECT_FALSE(detector.detected_loop_closure()) << "pose " << i;
+
+            if (i < ignore) {
+                EXPECT_TRUE(detector.cloud().ids.empty()) << "pose " << i;
+            } else {
+                EXPECT_EQ(detector.cloud().ids.back(), i - ignore) << "pose " << i;
+                EXPECT_EQ(detector.cloud().kdtree_get_point_count(), i - ignore + 1) << "pose " << i;
+            }
+        }
+    }
+}
 
 TEST(LoopClosure, rectangle_closure){
 
@@ -108,7 +152,7 @@ TEST(LoopClosure, rectangle_closure){
     LoopDetector detector(&history, configs);
 
     // Plot poses
-    plotPoses(rectangle, "Rectangle loop", 0.5);
+    if (PLOT_TEST) plotPoses(rectangle, "Rectangle loop", 0.5);
 
     // Check that its 13 steps total
     EXPECT_EQ(rectangle.size(), 13);
@@ -166,7 +210,7 @@ TEST(LoopClosure, off_rectangle_closure){
     LoopDetector detector(&history, configs);
 
     // Plot poses
-    plotPoses(rectangle, "Rectangle loop", 0.5);
+    if (PLOT_TEST) plotPoses(rectangle, "Rectangle loop", 0.5);
 
     // Check that its 13 steps total
     EXPECT_EQ(rectangle.size(), 13);

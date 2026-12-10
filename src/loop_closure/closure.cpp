@@ -8,6 +8,11 @@
 #include <print>
 #include <iostream>
 
+// USAGE
+// 1. Create a LoopDetector object
+// 2. Pass in pointer to SLAM::pose_history and configurations as necessary
+// 3. For each loop just call detected_loop_closure()
+
 
 namespace LOOP_CLOSURE{
 
