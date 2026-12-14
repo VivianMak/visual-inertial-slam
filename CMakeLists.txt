@@ -29,41 +29,6 @@ target_link_libraries(types INTERFACE Eigen3::Eigen)
 # target_include_directories(slam_common INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 # target_link_libraries(slam_common INTERFACE Eigen3::Eigen depthai::core)
 
-# UTILS ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~`
-
-# Testing connection to cameara
-add_executable(camera utils/device/camera.cpp)
-target_link_libraries(camera PRIVATE depthai::core ${OpenCV_LIBS})
-
-add_executable(camera_raw utils/device/camera_raw.cpp)
-target_link_libraries(camera_raw PRIVATE depthai::core ${OpenCV_LIBS})
-
-# Record and Replaying
-add_executable(record utils/record/record.cpp)
-target_link_libraries(record PRIVATE depthai::core ${OpenCV_LIBS})
-target_compile_definitions(record PRIVATE PROJECT_ROOT="${CMAKE_SOURCE_DIR}")
-
-add_executable(replay utils/record/replay.cpp)
-target_link_libraries(replay PRIVATE depthai::core ${OpenCV_LIBS})
-
-# Plotting (matplotlib-cpp, header-only, embeds Python)
-find_package(Python3 COMPONENTS Interpreter Development REQUIRED)
-add_executable(plot_demo utils/plot_demo.cpp)
-target_link_libraries(plot_demo PRIVATE types Python3::Python)
-
-# View saved Map
-add_executable(view_map utils/view_map.cpp)
-target_link_libraries(view_map PRIVATE
-    types
-    ${OpenCV_LIBS}      # slam/visualizations.hpp
-    OpenGL::GL          # CloudPeek
-    GLEW::GLEW
-    glfw
-    Threads::Threads
-    TBB::tbb
-)
-target_compile_definitions(view_map PRIVATE PROJECT_ROOT="${CMAKE_SOURCE_DIR}")
-
 
 # SRC CODE ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -114,6 +79,46 @@ target_link_libraries(slam_lib
     Threads::Threads
     TBB::tbb
 )
+
+# UTILS ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~`
+
+# Testing connection to cameara
+add_executable(camera utils/device/camera.cpp)
+target_link_libraries(camera PRIVATE depthai::core ${OpenCV_LIBS})
+
+add_executable(camera_raw utils/device/camera_raw.cpp)
+target_link_libraries(camera_raw PRIVATE depthai::core ${OpenCV_LIBS})
+
+# Record and Replaying
+add_executable(record utils/record/record.cpp)
+target_link_libraries(record PRIVATE depthai::core ${OpenCV_LIBS})
+target_compile_definitions(record PRIVATE PROJECT_ROOT="${CMAKE_SOURCE_DIR}")
+
+add_executable(replay utils/record/replay.cpp)
+target_link_libraries(replay PRIVATE depthai::core ${OpenCV_LIBS})
+
+# Plotting (matplotlib-cpp, header-only, embeds Python)
+find_package(Python3 COMPONENTS Interpreter Development REQUIRED)
+add_executable(plot_demo utils/plot_demo.cpp)
+target_link_libraries(plot_demo PRIVATE types Python3::Python)
+
+# View saved Map
+add_executable(view_map utils/view_map.cpp)
+target_link_libraries(view_map PRIVATE
+    types
+    ${OpenCV_LIBS}      # slam/visualizations.hpp
+    OpenGL::GL          # CloudPeek
+    GLEW::GLEW
+    glfw
+    Threads::Threads
+    TBB::tbb
+)
+target_compile_definitions(view_map PRIVATE PROJECT_ROOT="${CMAKE_SOURCE_DIR}")
+
+# Replay a saved run (data/poses/*.csv) into loop closure and plot it
+add_executable(replay_closure utils/replay_closure.cpp)
+target_link_libraries(replay_closure PRIVATE closure_lib Python3::Python)
+target_compile_definitions(replay_closure PRIVATE PROJECT_ROOT="${CMAKE_SOURCE_DIR}")
 
 # MAIN EXECUTABLE (Run with ./slam)
 add_executable(slam src/main.cpp)

@@ -60,6 +60,8 @@ namespace LOOP_CLOSURE{
         return true;
     }
 
+    // TODO: CHECK FOR MATCHED FEATURES
+
     /**
      * Continously check if closest point is within a threshold.
      *
