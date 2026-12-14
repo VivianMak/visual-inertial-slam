@@ -44,7 +44,7 @@ Run the project
 DEPTHAI_BOOTUP_TIMEOUT=30000 ./build/slam
 ```
 ### Demo Video
-
+Video Link: https://youtu.be/LpiO9kqMhGA
 
 ### Drift Tests 
 
