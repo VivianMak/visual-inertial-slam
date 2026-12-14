@@ -44,11 +44,7 @@ add_executable(test_pcd test_pcd.cpp)
 target_link_libraries(test_pcd PRIVATE
     GTest::gtest_main
     types
-    OpenGL::GL          # CloudPeek's readPCD lives in its viewer header
-    GLEW::GLEW
-    glfw
-    Threads::Threads
-    TBB::tbb
+    cloudpeek           # CloudPeek's readPCD lives in its viewer header
 )
 gtest_discover_tests(test_pcd)
 

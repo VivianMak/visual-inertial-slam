@@ -11,6 +11,7 @@
 #include "core/types.hpp"
 #include "imu/imu.hpp"
 #include "features/feature_matching_and_detection.h"
+#include "loop_closure/closure.hpp"
 
 class SLAM{
 
@@ -18,7 +19,7 @@ public:
     // Constructor
     SLAM();
 
-    // Run loop
+    // Run slam
     void run();
 
     // Pending raw clouds: at most two; released after each pair is fused.
@@ -36,8 +37,6 @@ private:
         double rgb_depth_delta_ms = 0.0;
         bool aligned = false;
     };
-
-    ImagePair read_image_pair();
 
     // DEVICE INITALIZATION VARIABLES ~~~~~~~~~~~~~~~
     std::shared_ptr<dai::Device> device;
@@ -69,6 +68,8 @@ private:
     std::deque<Pose> pose_history;
 
     // History of transforms (relative) -- incase we need this
+    // T_prev_cur: pose of current camera in previous camera frame, so pose_k = pose_(k-1) * trans_mat
+    // T_prev_cur: T_world_cur = T_world_prev * T_prev_cur 
     std::vector<Transform> transformation_history;
 
     // Current position (global frame)
@@ -79,15 +80,18 @@ private:
 
 
     // IMU NODE ~~~~~~~~~~~~~~~
-    // Instance of the IMU Class 
-    IMU::ImuBuffer ImuBuffer;   // keeps trakc of rolling buffer of imu readings
+    // Instance of the IMU Class - keeps track of rolling buffer of imu readings
+    IMU::ImuBuffer ImuBuffer;
+
+    // Intance of Loop Closure Class (indexes into pose_history, so it is declared after it)
+    LOOP_CLOSURE::LoopDetector LoopDetector{&pose_history};
 
     // FEATURE MATCHING NODE  ~~~~~~~~~~~~~~~
     // Instance of FEATURES Class
 
     // VISUALIZATION NODE  ~~~~~~~~~~~~~~~
 
-    // calibration parameters
+    // Calibration parameters
     double fx = 0.0;
     double fy = 0.0;
     double cx = 0.0;
@@ -100,23 +104,28 @@ private:
     Eigen::Index last_pair_points=0, last_frame_points=0;
     std::size_t accepted_frames=0;
 
-    void reset_tracking();
-    void store_frame(const ImagePair& images, const Eigen::Matrix4f& relative);
-    void fuse_cloud_pair();
-    void print_mapping_status() const;
 
-    // Save the fused map and camera path to data/maps (see SAVE_PCD in core/params.hpp)
-    void save_map() const;
+    // FUNCTIONS BELOW -------------------------
 
-    // FUNCTIONS BELOW
-
-    // Initalize luxonis nodes
+    // Setup luxonis
     void init_device();
 
-    // Initalize other nodes
-    void init();
+    // Feature Matching
+    ImagePair read_image_pair();
+    void store_frame(const ImagePair& images, const Eigen::Matrix4f& relative);
+    void fuse_cloud_pair();
 
-    // update pose history (only with imu for now)
+    // Output
+    void print_mapping_status() const;
+
+    // Saved data from each run
+    void save_map(const std::string& stamp) const;
+    void save_poses(const std::string& stamp) const;
+
+    /// Clear all varaibles
+    void reset_tracking();
+
+    // NOT INTEGRATED (IMU)
     void update_pose_history(const Pose& latest, const Eigen::Vector3d& translation);
 
 }; // class SLAM

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <deque>
+#include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -14,11 +15,12 @@
 namespace LOOP_CLOSURE{
 
     // Tuneable configurations
+    // Distances are in mm, the same units as SLAM's pose_history (stereo depth from the camera is in mm)
     struct LoopClosureConfigs{
-        double DISTANCE_DELAY = 0.1;            // meters - some distance between two frames to check for loop closure, avoid constant checking
-        size_t IGNORE_HISTORY = 15;             // int - searching for the "closure" wihtin some subset of >n previous frames
-        double CLOSURE_DIST_THRESH = 0.5;       // meter - euclidean shortest distance for closure
-        size_t CLOSURE_FEATURE_THRES = 50;      // int - number of matched featuers for closure
+        double DISTANCE_DELAY = 60.0;          // mm - some distance between two frames to check for loop closure, avoid constant checking
+        size_t IGNORE_HISTORY = 10;             // int - searching for the "closure" wihtin some subset of >n previous frames
+        double CLOSURE_DIST_THRESH = 50.0;     // mm - euclidean shortest distance for closure
+        size_t CLOSURE_FEATURE_THRES = 30;      // int - number of matched featuers for closure
     };
 
     // NanoFlann KD-Tree Usage
@@ -26,6 +28,7 @@ namespace LOOP_CLOSURE{
     // maybe need to move this to types
     // nanoflann dataset adaptor: exposes the xyz translation of the indexed poses to the kd tree
     // Tree point i is history[ids[i]], so poses live only in SLAM's pose_history
+    // nanoflann has no units: distances come out in the poses' units (mm)
     struct PoseCloud{
         const std::deque<Pose>* history = nullptr;  // SLAM's pose_history
         std::vector<size_t> ids;                    // pose_history indices added to the tree
@@ -65,6 +68,9 @@ namespace LOOP_CLOSURE{
 
         bool detected_loop_closure();
 
+        // Forget every indexed pose and match, e.g. when SLAM clears pose_history
+        void clear();
+
         // Every closure found so far: {current pose_history index, matched pose_history index}
         const std::vector<std::pair<size_t, size_t>>& matched_frame_ids() const { return _matched_frame_ids; }
 
@@ -74,7 +80,8 @@ namespace LOOP_CLOSURE{
 
         // _cloud must be declared before _tree: the tree holds a reference to it
         PoseCloud _cloud;
-        NF_KDTree _tree{3, _cloud};
+        // unique_ptr so clear() can rebuild it: nanoflann's dynamic tree has no reset
+        std::unique_ptr<NF_KDTree> _tree = std::make_unique<NF_KDTree>(3, _cloud);
 
         // Storing a list of matched frames (current frame, matched to previous frame)
         std::vector<std::pair<size_t, size_t>> _matched_frame_ids;

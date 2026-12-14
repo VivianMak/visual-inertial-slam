@@ -3,8 +3,10 @@
 #include "core/helpers.hpp"
 #include "core/params.hpp"
 #include "core/pcd.hpp"
+#include "loop_closure/closure.hpp"
 
 #include <iostream>
+#include <print>
 #include <memory>
 #include <atomic>
 #include <chrono>
@@ -18,13 +20,20 @@
 #include <thread>
 #include <utility>
 
-// MERGE: Removed IMU Collector class
 
 // First Ctrl+C ends the run cleanly (so the map can still be saved); a second one kills the program.
 static std::atomic<bool> stop_requested = false;
 static void requestStop(int) {
     stop_requested = true;
     std::signal(SIGINT, SIG_DFL);
+}
+
+// MMDD_HHMMSS for the current local time, shared by every file a run saves
+static std::string runStamp() {
+    const std::time_t now = std::time(nullptr);
+    std::ostringstream stamp;
+    stamp << std::put_time(std::localtime(&now), "%m%d_%H%M%S");
+    return stamp.str();
 }
 
 
@@ -74,39 +83,92 @@ void SLAM::init_device() {
 
 }
 
-/**
- * Initalize other classes of the pipeline
- */
-void SLAM::init(){
-    // Nothing yet -- ImuBuffer is a member now
+/* Run loop */
+void SLAM::run() {
+
+    // Set up visualizations
+    Visualizations view(VISUALIZATIONS);
+    reset_tracking();
+
+    // Ctrl+C stops the loop; without the pop-up windows it is the only way to end a run.
+    stop_requested = false;
+    std::signal(SIGINT, requestStop);
+
+    // Initalize and start pipeline
+    init_device();
+    pipeline->start();
+
+    // while camera is running and returning data. 
+    while (pipeline->isRunning() && !stop_requested) 
+    {
+        if (!view.renderOnce()) break;
+         // Read info from the node
+        const auto images=read_image_pair();
+        // view.showDepth is in visualizations and it shows the depth. 
+        // If it is unable to open a window it is false and the program ends. 
+        if (!view.showDepth(images.depth,images.rgb_depth_delta_ms)) break;
+
+        // RGB and depth must still come from the same capture time. images.aligned is a bool calculated in
+        // read_image_pair that is true when the color image and depth image are captures within 20ms of each other. 
+        if (!images.aligned) {
+            // show on diagnostic histogram and image feature visualizations that it is waiting for aligned images.
+            view.showWaiting(images.color,false);
+            continue;
+        }
+        // get the transformation matrix that shows how the camera moves from the previous frame to the current frame. 
+        Eigen::Matrix4f relative;
+        try {
+            const auto motion=feature_ops.get_transformation_matrix(
+                images.color,images.depth,images.time,images.intrinsics);
+            relative=motion.first;
+            std::cout << "Translation previous->current (mm): ["
+                      << motion.second.transpose() << "]\n";
+        } catch (const MotionEstimationError& error) {
+            std::cerr << "Skipping frame: " << error.what() << '\n';
+            view.showMotion(feature_ops);
+
+            if (accepted_frames <= 1)
+                reset_tracking();
+
+            continue;
+        }
+
+        view.showMotion(feature_ops);
+        store_frame(images,relative);
+        view.appendPose(current_pose);
+
+        // Print to terminal
+        std::println("\n[APPEND POSE] Added new pose in global frame to history. (Length: {})", pose_history.size());
+        printMat(current_pose);
+
+        fuse_cloud_pair();
+        print_mapping_status();
+        view.showMap(global_map.points());
+        if (!view.renderOnce()) break;
+
+        // Check for loop closure
+        if(LoopDetector.detected_loop_closure()){
+            std::println("LOOP IS CLOSED, exiting program.");
+            break;
+        }
+    }
+
+    // End device pipeline
+    std::signal(SIGINT, SIG_DFL);
+    pipeline->stop();
+    pipeline->wait();
+    std::cout << "Closed connection to luxonois device.\n";
+
+    // Saving poses and point cloud for post-run debugging - toggleable in params
+    const std::string stamp = runStamp();
+    if (SAVE_PCD) save_map(stamp);
+    if (SAVE_POSES) save_poses(stamp);
 }
 
+
 /**
- * update pose history
+ * PER-LOOP MAPPING
  */
-void SLAM::update_pose_history(const Pose& latest, const Eigen::Vector3d& translation){
-
-    // Absolute orientation of the imu in its world frame
-    Pose imu_now = latest;
-
-    // First reading: nothing to compare against, so delta is identity and the pose starts at identity
-    if(!prev_pose) prev_pose = imu_now;
-
-    // Relative motion since the last frame: T_delta = T_prev^-1 * T_now
-    Transform delta { .time = imu_now.time };
-    delta.trans_mat = prev_pose->toIsometry().inverse() * imu_now.toIsometry();
-    prev_pose = imu_now;
-
-    // store this in case
-    transformation_history.push_back(delta);
-
-    // Update the current pose in the global frame by multiplying the relative transition matrix
-    // (fromIsometry re-normalizes the rotation so it doesn't drift)
-    current_pose = Pose::fromIsometry(delta.time, current_pose.toIsometry() * delta.trans_mat);
-
-    pose_history.push_back(current_pose);
-}
-
 
 SLAM::ImagePair SLAM::read_image_pair() {
     // if there was not any cam_queue and depth_queue initiated in init_device
@@ -159,21 +221,6 @@ SLAM::ImagePair SLAM::read_image_pair() {
     return images;
 }
 
-
-void SLAM::reset_tracking() {
-    ImuBuffer.clear();
-    feature_ops.reset();
-    pointclouds.clear();
-    pose_history.clear();
-    transformation_history.clear();
-    current_pose=Pose{};
-    global_map.clear();
-    last_pair_points=0;
-    last_frame_points=0;
-    accepted_frames=0;
-    previous_camera_to_world=Eigen::Matrix4f::Identity();
-}
-
 void SLAM::store_frame(const ImagePair& images, const Eigen::Matrix4f& relative_matrix) {
     Eigen::Isometry3f previous_to_current=Eigen::Isometry3f::Identity();
     previous_to_current.matrix()=relative_matrix;
@@ -190,8 +237,9 @@ void SLAM::store_frame(const ImagePair& images, const Eigen::Matrix4f& relative_
     camera_to_world.matrix()=previous_camera_to_world.cast<double>();
     current_pose=Pose::fromIsometry(images.time,camera_to_world);
     pose_history.push_back(current_pose);
+    // Store T_prev_cur (inverse of PnP's T_cur_prev) so pose_k = pose_(k-1) * trans_mat
     Transform relative{.time=images.time};
-    relative.trans_mat.matrix()=relative_matrix.cast<double>();
+    relative.trans_mat=previous_to_current.inverse().cast<double>();
     transformation_history.push_back(relative);
 }
 
@@ -212,89 +260,38 @@ void SLAM::print_mapping_status() const {
               << " | World points: " << global_map.points().cols() << '\n';
 }
 
-/* Run loop */
-void SLAM::run() {
-    // // Initialize other nodes - would need to declare another variable, so maybe not
-    // SLAM::init();
-    // Initalize and start pipeline
-    init_device();
-    // set up visualizations which visualize, depth, feature matching and histogram
-    Visualizations view(VISUALIZATIONS);
-    // resets the tracking which clears feature operations and IMU, feature operations, saved pointclouds
-    // calibration and also transformation history.
-    reset_tracking();
-    // starts the camera pipeline created in init_device
-    pipeline->start();
-    // Collect IMU data independently; visual tracking does not wait for it.
-
-    // Ctrl+C stops the loop; without the pop-up windows it is the only way to end a run.
-    stop_requested = false;
-    std::signal(SIGINT, requestStop);
-
-    // while camera is running and returning data. 
-    while (pipeline->isRunning() && !stop_requested) {
-        if (!view.renderOnce()) break;
-         // Read info from the node
-        const auto images=read_image_pair();
-        // view.showDepth is in visualizations and it shows the depth. 
-        // If it is unable to open a window it is false and the program ends. 
-        if (!view.showDepth(images.depth,images.rgb_depth_delta_ms)) break;
-
-        // RGB and depth must still come from the same capture time. images.aligned is a bool calculated in
-        // read_image_pair that is true when the color image and depth image are captures within 20ms of each other. 
-        if (!images.aligned) {
-            // show on diagnostic histogram and image feature visualizations that it is waiting for aligned images.
-            view.showWaiting(images.color,false);
-            continue;
-        }
-        // get the transformation matrix that shows how the camera moves from the previous frame to the current frame. 
-        Eigen::Matrix4f relative;
-        try {
-            const auto motion=feature_ops.get_transformation_matrix(
-                images.color,images.depth,images.time,images.intrinsics);
-            relative=motion.first;
-            std::cout << "Translation previous->current (mm): ["
-                      << motion.second.transpose() << "]\n";
-        } catch (const MotionEstimationError& error) {
-            std::cerr << "Skipping frame: " << error.what() << '\n';
-            view.showMotion(feature_ops);
-            continue;
-        }
-
-        view.showMotion(feature_ops);
-        store_frame(images,relative);
-        view.appendPose(current_pose);
-        printMat(current_pose);
-        std::cout << "Length of poses are: " << pose_history.size() << '\n';
-
-        fuse_cloud_pair();
-        print_mapping_status();
-        view.showMap(global_map.points());
-        if (!view.renderOnce()) break;
-        // TODO: exit if we detect loop closure.
-    }
-
-    std::signal(SIGINT, SIG_DFL);
-    pipeline->stop();
-    pipeline->wait();
-    std::cout << "Closed connection to luxonois device.\n";
-
-    if (SAVE_PCD) save_map();
+/* Destructor*/
+void SLAM::reset_tracking() {
+    ImuBuffer.clear();
+    LoopDetector.clear();
+    feature_ops.reset();
+    pointclouds.clear();
+    pose_history.clear();
+    transformation_history.clear();
+    current_pose=Pose{};
+    global_map.clear();
+    last_pair_points=0;
+    last_frame_points=0;
+    accepted_frames=0;
+    previous_camera_to_world=Eigen::Matrix4f::Identity();
 }
 
+
+
+/**
+ * HELPER FUNCTIONS
+ */
+
 /* Save the fused map to data/maps/MMDD_HHMMSS.pcd and the camera path to MMDD_HHMMSS_trajectory.pcd */
-void SLAM::save_map() const {
+void SLAM::save_map(const std::string& stamp) const {
     if (global_map.points().cols() == 0) {
         std::cout << "Map is empty; nothing to save.\n";
         return;
     }
 
-    const std::time_t now = std::time(nullptr);
-    std::ostringstream name;
-    name << std::put_time(std::localtime(&now), "%m%d_%H%M%S");
     const auto dir = std::filesystem::path(PROJECT_ROOT) / "data" / "maps";
-    const auto map_path = dir / (name.str() + ".pcd");
-    const auto trajectory_path = dir / (name.str() + "_trajectory.pcd");
+    const auto map_path = dir / (stamp + ".pcd");
+    const auto trajectory_path = dir / (stamp + "_trajectory.pcd");
 
     if (savePCD(map_path, global_map.points()))
         std::cout << "Saved " << global_map.points().cols() << " map points to " << map_path << '\n';
@@ -307,4 +304,46 @@ void SLAM::save_map() const {
         path.col(i) << pose_history[i].t.cast<float>(), 0.0f, 220.0f, 255.0f;
     if (path.cols() > 0 && !savePCD(trajectory_path, path))
         std::cerr << "Failed to save camera path to " << trajectory_path << '\n';
+}
+
+/* Save pose_history to data/poses/MMDD_HHMMSS.csv, e.g. to replay a run into the loop closure detector */
+void SLAM::save_poses(const std::string& stamp) const {
+    if (pose_history.empty()) {
+        std::cout << "No poses; nothing to save.\n";
+        return;
+    }
+
+    const auto path = std::filesystem::path(PROJECT_ROOT) / "data" / "poses" / (stamp + ".csv");
+    if (savePoses(path, pose_history))
+        std::cout << "Saved " << pose_history.size() << " poses to " << path << '\n';
+    else
+        std::cerr << "Failed to save poses to " << path << '\n';
+}
+
+/**
+ * NOT INTEGRATED (IMU)
+ * - update pose history w/ IMU rotation
+ * - don't delete yet, dependencies of imu tests
+ */
+void SLAM::update_pose_history(const Pose& latest, const Eigen::Vector3d& translation){
+
+    // Absolute orientation of the imu in its world frame
+    Pose imu_now = latest;
+
+    // First reading: nothing to compare against, so delta is identity and the pose starts at identity
+    if(!prev_pose) prev_pose = imu_now;
+
+    // Relative motion since the last frame: T_delta = T_prev^-1 * T_now
+    Transform delta { .time = imu_now.time };
+    delta.trans_mat = prev_pose->toIsometry().inverse() * imu_now.toIsometry();
+    prev_pose = imu_now;
+
+    // store this in case
+    transformation_history.push_back(delta);
+
+    // Update the current pose in the global frame by multiplying the relative transition matrix
+    // (fromIsometry re-normalizes the rotation so it doesn't drift)
+    current_pose = Pose::fromIsometry(delta.time, current_pose.toIsometry() * delta.trans_mat);
+
+    pose_history.push_back(current_pose);
 }
