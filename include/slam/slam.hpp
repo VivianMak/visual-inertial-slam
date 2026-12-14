@@ -114,7 +114,9 @@ private:
 
     // Output
     void print_mapping_status() const;
-    void save_map() const;
+    // stamp names the run's files: data/maps/<stamp>.pcd, data/poses/<stamp>.csv
+    void save_map(const std::string& stamp) const;
+    void save_poses(const std::string& stamp) const;
 
     void reset_tracking();
 

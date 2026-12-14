@@ -28,6 +28,14 @@ static void requestStop(int) {
     std::signal(SIGINT, SIG_DFL);
 }
 
+// MMDD_HHMMSS for the current local time, shared by every file a run saves
+static std::string runStamp() {
+    const std::time_t now = std::time(nullptr);
+    std::ostringstream stamp;
+    stamp << std::put_time(std::localtime(&now), "%m%d_%H%M%S");
+    return stamp.str();
+}
+
 
 SLAM::SLAM() {}
 
@@ -144,7 +152,9 @@ void SLAM::run() {
     pipeline->wait();
     std::cout << "Closed connection to luxonois device.\n";
 
-    if (SAVE_PCD) save_map();
+    const std::string stamp = runStamp();
+    if (SAVE_PCD) save_map(stamp);
+    if (SAVE_POSES) save_poses(stamp);
 }
 
 SLAM::ImagePair SLAM::read_image_pair() {
@@ -237,18 +247,15 @@ void SLAM::print_mapping_status() const {
 }
 
 /* Save the fused map to data/maps/MMDD_HHMMSS.pcd and the camera path to MMDD_HHMMSS_trajectory.pcd */
-void SLAM::save_map() const {
+void SLAM::save_map(const std::string& stamp) const {
     if (global_map.points().cols() == 0) {
         std::cout << "Map is empty; nothing to save.\n";
         return;
     }
 
-    const std::time_t now = std::time(nullptr);
-    std::ostringstream name;
-    name << std::put_time(std::localtime(&now), "%m%d_%H%M%S");
     const auto dir = std::filesystem::path(PROJECT_ROOT) / "data" / "maps";
-    const auto map_path = dir / (name.str() + ".pcd");
-    const auto trajectory_path = dir / (name.str() + "_trajectory.pcd");
+    const auto map_path = dir / (stamp + ".pcd");
+    const auto trajectory_path = dir / (stamp + "_trajectory.pcd");
 
     if (savePCD(map_path, global_map.points()))
         std::cout << "Saved " << global_map.points().cols() << " map points to " << map_path << '\n';
@@ -261,6 +268,20 @@ void SLAM::save_map() const {
         path.col(i) << pose_history[i].t.cast<float>(), 0.0f, 220.0f, 255.0f;
     if (path.cols() > 0 && !savePCD(trajectory_path, path))
         std::cerr << "Failed to save camera path to " << trajectory_path << '\n';
+}
+
+/* Save pose_history to data/poses/MMDD_HHMMSS.csv, e.g. to replay a run into the loop closure detector */
+void SLAM::save_poses(const std::string& stamp) const {
+    if (pose_history.empty()) {
+        std::cout << "No poses; nothing to save.\n";
+        return;
+    }
+
+    const auto path = std::filesystem::path(PROJECT_ROOT) / "data" / "poses" / (stamp + ".csv");
+    if (savePoses(path, pose_history))
+        std::cout << "Saved " << pose_history.size() << " poses to " << path << '\n';
+    else
+        std::cerr << "Failed to save poses to " << path << '\n';
 }
 
 /* Destructor*/
