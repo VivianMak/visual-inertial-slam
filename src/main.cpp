@@ -1,6 +1,5 @@
 #include <exception>
 #include <iostream>
-#include <print>
 
 #include "slam/slam.hpp"
 #include "imu/imu.hpp"
@@ -17,7 +16,7 @@ int main(){
         return 1;
     } 
 
-    std::println("Finished executing visual-interial SLAM.");
+    std::cout << "Finished executing visual-interial SLAM.\n";
 
     return 0;
 
