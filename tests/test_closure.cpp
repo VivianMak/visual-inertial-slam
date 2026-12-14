@@ -40,6 +40,59 @@ TEST(LoopClosure, initalization){
     EXPECT_EQ(custom.configs().CLOSURE_FEATURE_THRES, 100);
 }
 
+TEST(LoopClosure, validate_configs){
+
+    // Defaults are valid
+    EXPECT_NO_THROW(LoopClosureConfigs{}.validate());
+
+    // Below and exactly at IGNORE_HISTORY * DISTANCE_DELAY (10 * 100 = 1000 mm) is allowed
+    LoopClosureConfigs configs{.DISTANCE_DELAY = 100.0, .IGNORE_HISTORY = 10, .CLOSURE_DIST_THRESH = 999.0};
+    EXPECT_NO_THROW(configs.validate());
+    configs.CLOSURE_DIST_THRESH = 1000.0;
+    EXPECT_NO_THROW(configs.validate());
+
+    // Over it throws, and the message names both distances
+    configs.CLOSURE_DIST_THRESH = 1001.0;
+    try {
+        configs.validate();
+        FAIL() << "expected std::invalid_argument";
+    } catch (const std::invalid_argument& error) {
+        const std::string message = error.what();
+        EXPECT_NE(message.find("1001"), std::string::npos) << message;
+        EXPECT_NE(message.find("1000"), std::string::npos) << message;
+    }
+
+    // Each side of the product can make it invalid: fewer ignored frames, or a shorter delay
+    configs = {.DISTANCE_DELAY = 100.0, .IGNORE_HISTORY = 9, .CLOSURE_DIST_THRESH = 1000.0};
+    EXPECT_THROW(configs.validate(), std::invalid_argument);
+    configs = {.DISTANCE_DELAY = 99.0, .IGNORE_HISTORY = 10, .CLOSURE_DIST_THRESH = 1000.0};
+    EXPECT_THROW(configs.validate(), std::invalid_argument);
+
+    // Zero ignored frames or zero delay leaves no room for any closure radius
+    configs = {.DISTANCE_DELAY = 100.0, .IGNORE_HISTORY = 0, .CLOSURE_DIST_THRESH = 1.0};
+    EXPECT_THROW(configs.validate(), std::invalid_argument);
+    configs = {.DISTANCE_DELAY = 0.0, .IGNORE_HISTORY = 10, .CLOSURE_DIST_THRESH = 1.0};
+    EXPECT_THROW(configs.validate(), std::invalid_argument);
+}
+
+TEST(LoopClosure, closure_thresh_within_ignored_path){
+
+    std::deque<Pose> history;
+
+    // Defaults must be valid
+    EXPECT_NO_THROW((LoopDetector{&history}));
+
+    // Equal to IGNORE_HISTORY * DISTANCE_DELAY is allowed (10 * 100 = 1000 mm)
+    EXPECT_NO_THROW((LoopDetector{&history, {.DISTANCE_DELAY = 100.0, .IGNORE_HISTORY = 10, .CLOSURE_DIST_THRESH = 1000.0}}));
+
+    // More than that is rejected
+    EXPECT_THROW((LoopDetector{&history, {.DISTANCE_DELAY = 100.0, .IGNORE_HISTORY = 10, .CLOSURE_DIST_THRESH = 1001.0}}),
+                 std::invalid_argument);
+
+    // IGNORE_HISTORY = 0 would match the newest pose to itself
+    EXPECT_THROW((LoopDetector{&history, {.IGNORE_HISTORY = 0}}), std::invalid_argument);
+}
+
 TEST(LoopClosure, adding_points)
 {
     std::deque<Pose> history;
