@@ -37,8 +37,6 @@ private:
         bool aligned = false;
     };
 
-    ImagePair read_image_pair();
-
     // DEVICE INITALIZATION VARIABLES ~~~~~~~~~~~~~~~
     std::shared_ptr<dai::Device> device;
     std::unique_ptr<dai::Pipeline> pipeline;
@@ -79,8 +77,8 @@ private:
 
 
     // IMU NODE ~~~~~~~~~~~~~~~
-    // Instance of the IMU Class 
-    IMU::ImuBuffer ImuBuffer;   // keeps trakc of rolling buffer of imu readings
+    // Instance of the IMU Class - keeps track of rolling buffer of imu readings
+    IMU::ImuBuffer ImuBuffer;
 
     // FEATURE MATCHING NODE  ~~~~~~~~~~~~~~~
     // Instance of FEATURES Class
@@ -100,17 +98,23 @@ private:
     Eigen::Index last_pair_points=0, last_frame_points=0;
     std::size_t accepted_frames=0;
 
-    void reset_tracking();
-    void store_frame(const ImagePair& images, const Eigen::Matrix4f& relative);
-    void fuse_cloud_pair();
-    void print_mapping_status() const;
-
-    // Save the fused map and camera path to data/maps (see SAVE_PCD in core/params.hpp)
-    void save_map() const;
 
     // FUNCTIONS BELOW -------------------------
 
-    // Initalize luxonis nodes
+    // Setup luxonis
     void init_device();
+
+    ImagePair read_image_pair();
+    void store_frame(const ImagePair& images, const Eigen::Matrix4f& relative);
+    void fuse_cloud_pair();
+
+    // Output
+    void print_mapping_status() const;
+    void save_map() const;
+
+    void reset_tracking();
+
+    // IGNORE FOR NOW (IMU)
+    void update_pose_history(const Pose& latest, const Eigen::Vector3d& translation);
 
 }; // class SLAM
