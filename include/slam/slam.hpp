@@ -105,6 +105,9 @@ private:
     void fuse_cloud_pair();
     void print_mapping_status() const;
 
+    // Save the fused map and camera path to data/maps (see SAVE_PCD in core/params.hpp)
+    void save_map() const;
+
     // FUNCTIONS BELOW
 
     // Initalize luxonis nodes

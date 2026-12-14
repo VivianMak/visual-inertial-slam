@@ -3,4 +3,9 @@
 inline constexpr bool PLOT = true;
 inline constexpr bool PLOT_TEST = false;
 
-inline constexpr bool SHOW_CLOUD_PEAK = true;
+// Show the live pop-up windows (depth, feature matches, RANSAC histogram, CloudPeek 3D map).
+inline constexpr bool VISUALIZATIONS = true;
+
+// Save the fused map to data/maps/MMDD_HHMMSS.pcd (and the camera path to MMDD_HHMMSS_trajectory.pcd)
+// when a run ends. View it again with ./view_map.
+inline constexpr bool SAVE_PCD = false;

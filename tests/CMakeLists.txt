@@ -39,6 +39,20 @@ target_link_libraries(test_closure PRIVATE
 gtest_discover_tests(test_closure)
 
 
+# TEST PCD SAVING ------------------------------
+add_executable(test_pcd test_pcd.cpp)
+target_link_libraries(test_pcd PRIVATE
+    GTest::gtest_main
+    types
+    OpenGL::GL          # CloudPeek's readPCD lives in its viewer header
+    GLEW::GLEW
+    glfw
+    Threads::Threads
+    TBB::tbb
+)
+gtest_discover_tests(test_pcd)
+
+
 # Focused regression checks; build explicitly with --target test_tracking_pipeline.
 add_executable(test_tracking_pipeline EXCLUDE_FROM_ALL test_tracking_pipeline.cpp)
 target_include_directories(test_tracking_pipeline PRIVATE ${OpenCV_INCLUDE_DIRS})

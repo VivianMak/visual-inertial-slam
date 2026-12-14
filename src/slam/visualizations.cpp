@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 
 #include "features/feature_matching_and_detection.h"
@@ -147,10 +148,13 @@ cv::Mat drawMotionMatches(
 }
 
 struct Visualizations::Impl {
-    PointCloudViewer viewer{1280,720,"World Map + Camera Path (cyan path, red camera)"};
+    const bool enabled;
+    std::optional<PointCloudViewer> viewer;
     Clock::time_point last_depth_status = Clock::now()-std::chrono::seconds(1);
 
-    Impl() {
+    explicit Impl(bool enabled) : enabled(enabled) {
+        if (!enabled) return;
+        viewer.emplace(1280,720,"World Map + Camera Path (cyan path, red camera)");
         cv::namedWindow("Feature Matches",cv::WINDOW_NORMAL);
         cv::resizeWindow("Feature Matches",1280,480);
         cv::namedWindow("RANSAC Histogram",cv::WINDOW_NORMAL);
@@ -159,6 +163,7 @@ struct Visualizations::Impl {
         cv::resizeWindow("Depth (0-5 m)",640,480);
     }
     ~Impl() {
+        if (!enabled) return;
         // Do not let a window-close exception terminate stack unwinding.
         try {
             cv::destroyWindow("Feature Matches");
@@ -168,9 +173,9 @@ struct Visualizations::Impl {
     }
 };
 
-Visualizations::Visualizations() : impl_(std::make_unique<Impl>()) {}
+Visualizations::Visualizations(bool enabled) : impl_(std::make_unique<Impl>(enabled)) {}
 Visualizations::~Visualizations() = default;
-bool Visualizations::renderOnce() { return impl_->viewer.renderOnce(); }
+bool Visualizations::renderOnce() { return !impl_->enabled || impl_->viewer->renderOnce(); }
 
 bool Visualizations::showDepth(const cv::Mat& depth, double rgb_depth_delta_ms) {
     // makes a matrix of valid depths which are those which are not 0
@@ -180,6 +185,15 @@ bool Visualizations::showDepth(const cv::Mat& depth, double rgb_depth_delta_ms) 
     // finds the minimum ad maximum depth to make a heatmap
     double min_depth=0, max_depth=0;
     if (count) cv::minMaxLoc(depth,&min_depth,&max_depth,nullptr,nullptr,valid);
+    // the depth status line still prints when the windows are off
+    if (Clock::now()-impl_->last_depth_status >= std::chrono::seconds(1)) {
+        std::cout << "Depth: " << count << "/" << depth.total()
+                  << " valid (" << 100.0*count/depth.total()
+                  << "%), range=" << min_depth << ".." << max_depth
+                  << " mm, RGB-depth delta=" << rgb_depth_delta_ms << " ms" << std::endl;
+        impl_->last_depth_status = Clock::now();
+    }
+    if (!impl_->enabled) return true;
     cv::Mat scaled, preview;
     // scaling depth in mm to color value from 0 to 255.
     //  CV_8U is a 8 bit integer which stores values from 0 to 255
@@ -194,19 +208,13 @@ bool Visualizations::showDepth(const cv::Mat& depth, double rgb_depth_delta_ms) 
         cv::FONT_HERSHEY_SIMPLEX,0.5,cv::Scalar(255,255,255),1,cv::LINE_AA);
     // shows heatmap image
     cv::imshow("Depth (0-5 m)",preview);
-    if (Clock::now()-impl_->last_depth_status >= std::chrono::seconds(1)) {
-        std::cout << "Depth: " << count << "/" << depth.total()
-                  << " valid (" << 100.0*count/depth.total()
-                  << "%), range=" << min_depth << ".." << max_depth
-                  << " mm, RGB-depth delta=" << rgb_depth_delta_ms << " ms" << std::endl;
-        impl_->last_depth_status = Clock::now();
-    }
     // keeps the plot open. 
     const int key=cv::waitKey(1);
     // opens a window. if window opens successfully returns true if windows does not open successfully return false. 
     return key!=27 && cv::getWindowProperty("Feature Matches",cv::WND_PROP_VISIBLE)>=1;
 }
 void Visualizations::showWaiting(const cv::Mat& color, bool missing_pose) {
+    if (!impl_->enabled) return;
     // add text to the images that it is waiting for aligned images.
     cv::Mat waiting=color.clone();
     cv::putText(waiting,missing_pose ? "Waiting for IMU coverage at image time" :
@@ -221,23 +229,26 @@ void Visualizations::showWaiting(const cv::Mat& color, bool missing_pose) {
         3.0,"Waiting for synchronized images and image-time IMU pose"));
 }
 void Visualizations::showMotion(const feature_operations& features) {
+    if (!impl_->enabled) return;
     if (!features.motionVisualization().empty())
         cv::imshow("Feature Matches",features.motionVisualization());
     if (!features.ransacHistogram().empty())
         cv::imshow("RANSAC Histogram",features.ransacHistogram());
 }
 void Visualizations::appendPose(const Pose& pose) {
-    impl_->viewer.appendTrajectoryPoint(Point{
-        static_cast<float>(pose.t.z()*0.001),
-        static_cast<float>(pose.t.y()*0.001),
-        static_cast<float>(-pose.t.x()*0.001),0,220,255});
+    if (!impl_->enabled) return;
+    const Eigen::Vector3f p=toViewerFrame(pose.t.cast<float>()*0.001f);
+    impl_->viewer->appendTrajectoryPoint(Point{p.x(),p.y(),p.z(),0,220,255});
 }
 void Visualizations::showMap(const Eigen::Matrix<float,6,Eigen::Dynamic>& world) {
+    if (!impl_->enabled) return;
     std::vector<Point> points;
     points.reserve(world.cols());
-    for (Eigen::Index i=0; i<world.cols(); ++i)
-        points.push_back(Point{world(2,i)*0.001f,world(1,i)*0.001f,-world(0,i)*0.001f,
+    for (Eigen::Index i=0; i<world.cols(); ++i) {
+        const Eigen::Vector3f p=toViewerFrame(world.col(i).head<3>()*0.001f);
+        points.push_back(Point{p.x(),p.y(),p.z(),
             static_cast<uint8_t>(world(3,i)),static_cast<uint8_t>(world(4,i)),
             static_cast<uint8_t>(world(5,i))});
-    impl_->viewer.setPoints(points);
+    }
+    impl_->viewer->setPoints(points);
 }

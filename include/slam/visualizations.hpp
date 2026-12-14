@@ -43,10 +43,17 @@ cv::Mat drawMotionMatches(
     const std::vector<cv::DMatch>& matches,
     const std::vector<std::size_t>& inlier_indices, const std::string& status);
 
+// World position in metres -> CloudPeek display position (display x/y/z = world z/y/-x).
+// Shared by the live map and utils/view_map.cpp so saved maps look the same as live ones.
+inline Eigen::Vector3f toViewerFrame(const Eigen::Vector3f& world_m) {
+    return {world_m.z(), world_m.y(), -world_m.x()};
+}
+
 // All live rendering stays on the calling (main) thread.
+// When disabled, no windows open and every call is a no-op that reports the windows as still open.
 class Visualizations {
 public:
-    Visualizations();
+    explicit Visualizations(bool enabled = true);
     ~Visualizations();
     bool renderOnce();
     bool showDepth(const cv::Mat& depth, double rgb_depth_delta_ms);

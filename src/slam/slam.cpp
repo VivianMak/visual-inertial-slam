@@ -1,16 +1,31 @@
 #include "slam/slam.hpp"
 #include "slam/visualizations.hpp"
 #include "core/helpers.hpp"
+#include "core/params.hpp"
+#include "core/pcd.hpp"
 
 #include <iostream>
 #include <memory>
+#include <atomic>
 #include <chrono>
 #include <cmath>
+#include <csignal>
+#include <ctime>
+#include <filesystem>
+#include <iomanip>
+#include <sstream>
 #include <stdexcept>
 #include <thread>
 #include <utility>
 
 // MERGE: Removed IMU Collector class
+
+// First Ctrl+C ends the run cleanly (so the map can still be saved); a second one kills the program.
+static std::atomic<bool> stop_requested = false;
+static void requestStop(int) {
+    stop_requested = true;
+    std::signal(SIGINT, SIG_DFL);
+}
 
 
 SLAM::SLAM() {}
@@ -204,7 +219,7 @@ void SLAM::run() {
     // Initalize and start pipeline
     init_device();
     // set up visualizations which visualize, depth, feature matching and histogram
-    Visualizations view;
+    Visualizations view(VISUALIZATIONS);
     // resets the tracking which clears feature operations and IMU, feature operations, saved pointclouds
     // calibration and also transformation history.
     reset_tracking();
@@ -212,8 +227,12 @@ void SLAM::run() {
     pipeline->start();
     // Collect IMU data independently; visual tracking does not wait for it.
 
+    // Ctrl+C stops the loop; without the pop-up windows it is the only way to end a run.
+    stop_requested = false;
+    std::signal(SIGINT, requestStop);
+
     // while camera is running and returning data. 
-    while (pipeline->isRunning()) {
+    while (pipeline->isRunning() && !stop_requested) {
         if (!view.renderOnce()) break;
          // Read info from the node
         const auto images=read_image_pair();
@@ -255,7 +274,37 @@ void SLAM::run() {
         // TODO: exit if we detect loop closure.
     }
 
+    std::signal(SIGINT, SIG_DFL);
     pipeline->stop();
     pipeline->wait();
     std::cout << "Closed connection to luxonois device.\n";
+
+    if (SAVE_PCD) save_map();
+}
+
+/* Save the fused map to data/maps/MMDD_HHMMSS.pcd and the camera path to MMDD_HHMMSS_trajectory.pcd */
+void SLAM::save_map() const {
+    if (global_map.points().cols() == 0) {
+        std::cout << "Map is empty; nothing to save.\n";
+        return;
+    }
+
+    const std::time_t now = std::time(nullptr);
+    std::ostringstream name;
+    name << std::put_time(std::localtime(&now), "%m%d_%H%M%S");
+    const auto dir = std::filesystem::path(PROJECT_ROOT) / "data" / "maps";
+    const auto map_path = dir / (name.str() + ".pcd");
+    const auto trajectory_path = dir / (name.str() + "_trajectory.pcd");
+
+    if (savePCD(map_path, global_map.points()))
+        std::cout << "Saved " << global_map.points().cols() << " map points to " << map_path << '\n';
+    else
+        std::cerr << "Failed to save map to " << map_path << '\n';
+
+    // Camera path in the same [X,Y,Z,R,G,B] layout, colored like the live path (cyan)
+    Eigen::Matrix<float, 6, Eigen::Dynamic> path(6, pose_history.size());
+    for (std::size_t i = 0; i < pose_history.size(); ++i)
+        path.col(i) << pose_history[i].t.cast<float>(), 0.0f, 220.0f, 255.0f;
+    if (path.cols() > 0 && !savePCD(trajectory_path, path))
+        std::cerr << "Failed to save camera path to " << trajectory_path << '\n';
 }

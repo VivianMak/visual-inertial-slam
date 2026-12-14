@@ -51,6 +51,19 @@ find_package(Python3 COMPONENTS Interpreter Development REQUIRED)
 add_executable(plot_demo utils/plot_demo.cpp)
 target_link_libraries(plot_demo PRIVATE types Python3::Python)
 
+# View saved Map
+add_executable(view_map utils/view_map.cpp)
+target_link_libraries(view_map PRIVATE
+    types
+    ${OpenCV_LIBS}      # slam/visualizations.hpp
+    OpenGL::GL          # CloudPeek
+    GLEW::GLEW
+    glfw
+    Threads::Threads
+    TBB::tbb
+)
+target_compile_definitions(view_map PRIVATE PROJECT_ROOT="${CMAKE_SOURCE_DIR}")
+
 
 # SRC CODE ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -75,6 +88,7 @@ add_library(slam_lib
     src/slam/visualizations.cpp
 )
 target_include_directories(slam_lib PUBLIC include)
+target_compile_definitions(slam_lib PRIVATE PROJECT_ROOT="${CMAKE_SOURCE_DIR}")  # SAVE_PCD output in data/maps
 target_link_libraries(slam_lib
     PUBLIC
     types
