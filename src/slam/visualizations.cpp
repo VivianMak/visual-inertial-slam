@@ -7,7 +7,7 @@
 #include <stdexcept>
 
 #include "features/feature_matching_and_detection.h"
-#include "CloudPeek/PointCloudViewer.hpp"
+#include "external_lib/PointCloudViewer_MOD.hpp"
 
 namespace { using Clock=std::chrono::steady_clock; }
 
