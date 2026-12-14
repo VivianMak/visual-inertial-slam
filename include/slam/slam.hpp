@@ -108,15 +108,9 @@ private:
     // Save the fused map and camera path to data/maps (see SAVE_PCD in core/params.hpp)
     void save_map() const;
 
-    // FUNCTIONS BELOW
+    // FUNCTIONS BELOW -------------------------
 
     // Initalize luxonis nodes
     void init_device();
-
-    // Initalize other nodes
-    void init();
-
-    // update pose history (only with imu for now)
-    void update_pose_history(const Pose& latest, const Eigen::Vector3d& translation);
 
 }; // class SLAM

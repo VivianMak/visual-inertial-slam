@@ -74,39 +74,6 @@ void SLAM::init_device() {
 
 }
 
-/**
- * Initalize other classes of the pipeline
- */
-void SLAM::init(){
-    // Nothing yet -- ImuBuffer is a member now
-}
-
-/**
- * update pose history
- */
-void SLAM::update_pose_history(const Pose& latest, const Eigen::Vector3d& translation){
-
-    // Absolute orientation of the imu in its world frame
-    Pose imu_now = latest;
-
-    // First reading: nothing to compare against, so delta is identity and the pose starts at identity
-    if(!prev_pose) prev_pose = imu_now;
-
-    // Relative motion since the last frame: T_delta = T_prev^-1 * T_now
-    Transform delta { .time = imu_now.time };
-    delta.trans_mat = prev_pose->toIsometry().inverse() * imu_now.toIsometry();
-    prev_pose = imu_now;
-
-    // store this in case
-    transformation_history.push_back(delta);
-
-    // Update the current pose in the global frame by multiplying the relative transition matrix
-    // (fromIsometry re-normalizes the rotation so it doesn't drift)
-    current_pose = Pose::fromIsometry(delta.time, current_pose.toIsometry() * delta.trans_mat);
-
-    pose_history.push_back(current_pose);
-}
-
 
 SLAM::ImagePair SLAM::read_image_pair() {
     // if there was not any cam_queue and depth_queue initiated in init_device
@@ -214,25 +181,22 @@ void SLAM::print_mapping_status() const {
 
 /* Run loop */
 void SLAM::run() {
-    // // Initialize other nodes - would need to declare another variable, so maybe not
-    // SLAM::init();
+
+    // Set up visualizations
+    Visualizations view(VISUALIZATIONS);
+    reset_tracking();
+
     // Initalize and start pipeline
     init_device();
-    // set up visualizations which visualize, depth, feature matching and histogram
-    Visualizations view(VISUALIZATIONS);
-    // resets the tracking which clears feature operations and IMU, feature operations, saved pointclouds
-    // calibration and also transformation history.
-    reset_tracking();
-    // starts the camera pipeline created in init_device
     pipeline->start();
-    // Collect IMU data independently; visual tracking does not wait for it.
 
     // Ctrl+C stops the loop; without the pop-up windows it is the only way to end a run.
     stop_requested = false;
     std::signal(SIGINT, requestStop);
 
     // while camera is running and returning data. 
-    while (pipeline->isRunning() && !stop_requested) {
+    while (pipeline->isRunning() && !stop_requested) 
+    {
         if (!view.renderOnce()) break;
          // Read info from the node
         const auto images=read_image_pair();
