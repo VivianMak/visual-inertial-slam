@@ -2,9 +2,9 @@
 #include <Eigen/Geometry>
 #include <cmath>
 
-#include "params.hpp"
+#include "core/params.hpp"
 #include "plot/plot.hpp"
-#include "types.hpp"
+#include "core/types.hpp"
 #include "loop_closure/closure.hpp"
 
 using namespace LOOP_CLOSURE;

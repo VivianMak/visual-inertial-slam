@@ -210,7 +210,7 @@ void SLAM::run() {
     // starts the camera pipeline created in init_device
     pipeline->start();
     // Collect IMU data independently; visual tracking does not wait for it.
-    ImuCollector imu_collector(imu_queue,ImuBuffer);
+
     // while camera is running and returning data. 
     while (pipeline->isRunning()) {
         if (!view.renderOnce()) break;
@@ -254,7 +254,6 @@ void SLAM::run() {
         // TODO: exit if we detect loop closure.
     }
 
-    imu_collector.stop();
     pipeline->stop();
     pipeline->wait();
     std::cout << "Closed connection to luxonois device.\n";

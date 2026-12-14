@@ -5,7 +5,7 @@
 #include <utility>
 #include <vector>
 
-#include "types.hpp"
+#include "core/types.hpp"
 
 #include <Eigen/Geometry>
 #include <opencv2/core.hpp>

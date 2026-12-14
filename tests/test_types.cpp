@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
 #include <Eigen/Geometry>
 
-#include "types.hpp"
+#include "core/types.hpp"
 
 TEST(TransformType, intialization)
 {   

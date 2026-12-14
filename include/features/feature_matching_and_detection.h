@@ -2,7 +2,7 @@
 
 #include <opencv2/opencv.hpp>
 #include <Eigen/Geometry>
-#include "../types.hpp"
+#include "core/types.hpp"
 #include "pointcloud_fusion.hpp"
 #include "../slam/visualizations.hpp"
 #include "depthai/depthai.hpp"

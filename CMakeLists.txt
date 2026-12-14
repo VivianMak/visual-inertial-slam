@@ -48,8 +48,8 @@ target_link_libraries(replay PRIVATE depthai::core ${OpenCV_LIBS})
 
 # Plotting (matplotlib-cpp, header-only, embeds Python)
 find_package(Python3 COMPONENTS Interpreter Development REQUIRED)
-add_executable(plot utils/plot.cpp)
-target_link_libraries(plot PRIVATE types Python3::Python)
+add_executable(plot_demo utils/plot_demo.cpp)
+target_link_libraries(plot_demo PRIVATE types Python3::Python)
 
 
 # SRC CODE ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

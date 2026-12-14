@@ -8,7 +8,7 @@
 #include "depthai/depthai.hpp"
 #include <Eigen/Dense>
 
-#include "types.hpp"
+#include "core/types.hpp"
 #include "imu/imu.hpp"
 #include "features/feature_matching_and_detection.h"
 

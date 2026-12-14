@@ -10,7 +10,7 @@
 #include <Eigen/Dense>
 #include "depthai/depthai.hpp"
 
-#include "types.hpp"
+#include "core/types.hpp"
 
 namespace IMU{
 

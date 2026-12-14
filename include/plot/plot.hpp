@@ -10,7 +10,7 @@
 
 #include <Eigen/Dense>
 
-#include "types.hpp"
+#include "core/types.hpp"
 
 // Plot the x, y, z positions of a list of poses, joined in order.
 // Works with any container of Pose (std::deque<Pose> like SLAM::pose_history, std::vector<Pose>, ...)
