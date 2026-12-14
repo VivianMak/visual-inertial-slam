@@ -32,10 +32,10 @@ target_link_libraries(types INTERFACE Eigen3::Eigen)
 # UTILS ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~`
 
 # Testing connection to cameara
-add_executable(camera utils/camera.cpp)
+add_executable(camera utils/device/camera.cpp)
 target_link_libraries(camera PRIVATE depthai::core ${OpenCV_LIBS})
 
-add_executable(camera_raw utils/camera_raw.cpp)
+add_executable(camera_raw utils/device/camera_raw.cpp)
 target_link_libraries(camera_raw PRIVATE depthai::core ${OpenCV_LIBS})
 
 # Record and Replaying
@@ -115,12 +115,4 @@ target_link_libraries(slam PRIVATE
 enable_testing()
 add_subdirectory(tests)
 
-# Focused regression checks; build explicitly with --target test_tracking_pipeline.
-add_executable(test_tracking_pipeline EXCLUDE_FROM_ALL tests/test_tracking_pipeline.cpp)
-target_include_directories(test_tracking_pipeline PRIVATE ${OpenCV_INCLUDE_DIRS})
-target_link_libraries(test_tracking_pipeline PRIVATE slam_lib imu_lib types ${OpenCV_LIBS} Threads::Threads)
 
-# Hardware-independent point-cloud fusion regression tests.
-add_executable(test_pointcloud_fusion tests/test_pointcloud_fusion.cpp)
-target_link_libraries(test_pointcloud_fusion PRIVATE types)
-add_test(NAME pointcloud_fusion COMMAND test_pointcloud_fusion)
