@@ -7,7 +7,7 @@
 #include "plot/plot.hpp"
 #include "core/types.hpp"
 #include "loop_closure/closure.hpp"
-#include "loop_closure/replay.hpp"
+#include "loop_closure/replay_closure.hpp"
 
 using namespace LOOP_CLOSURE;
 

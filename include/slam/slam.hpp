@@ -19,7 +19,7 @@ public:
     // Constructor
     SLAM();
 
-    // Run loop
+    // Run slam
     void run();
 
     // Pending raw clouds: at most two; released after each pair is fused.
@@ -89,7 +89,7 @@ private:
 
     // VISUALIZATION NODE  ~~~~~~~~~~~~~~~
 
-    // calibration parameters
+    // Calibration parameters
     double fx = 0.0;
     double fy = 0.0;
     double cx = 0.0;
@@ -108,19 +108,22 @@ private:
     // Setup luxonis
     void init_device();
 
+    // Feature Matching
     ImagePair read_image_pair();
     void store_frame(const ImagePair& images, const Eigen::Matrix4f& relative);
     void fuse_cloud_pair();
 
     // Output
     void print_mapping_status() const;
-    // stamp names the run's files: data/maps/<stamp>.pcd, data/poses/<stamp>.csv
+
+    // Saved data from each run
     void save_map(const std::string& stamp) const;
     void save_poses(const std::string& stamp) const;
 
+    /// Clear all varaibles
     void reset_tracking();
 
-    // IGNORE FOR NOW (IMU)
+    // NOT INTEGRATED (IMU)
     void update_pose_history(const Pose& latest, const Eigen::Vector3d& translation);
 
 }; // class SLAM

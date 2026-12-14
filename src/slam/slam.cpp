@@ -147,15 +147,22 @@ void SLAM::run() {
         }
     }
 
+    // End device pipeline
     std::signal(SIGINT, SIG_DFL);
     pipeline->stop();
     pipeline->wait();
     std::cout << "Closed connection to luxonois device.\n";
 
+    // Saving poses and point cloud for post-run debugging - toggleable in params
     const std::string stamp = runStamp();
     if (SAVE_PCD) save_map(stamp);
     if (SAVE_POSES) save_poses(stamp);
 }
+
+
+/**
+ * PER-LOOP MAPPING
+ */
 
 SLAM::ImagePair SLAM::read_image_pair() {
     // if there was not any cam_queue and depth_queue initiated in init_device
@@ -246,6 +253,28 @@ void SLAM::print_mapping_status() const {
               << " | World points: " << global_map.points().cols() << '\n';
 }
 
+/* Destructor*/
+void SLAM::reset_tracking() {
+    ImuBuffer.clear();
+    LoopDetector.clear();
+    feature_ops.reset();
+    pointclouds.clear();
+    pose_history.clear();
+    transformation_history.clear();
+    current_pose=Pose{};
+    global_map.clear();
+    last_pair_points=0;
+    last_frame_points=0;
+    accepted_frames=0;
+    previous_camera_to_world=Eigen::Matrix4f::Identity();
+}
+
+
+
+/**
+ * HELPER FUNCTIONS
+ */
+
 /* Save the fused map to data/maps/MMDD_HHMMSS.pcd and the camera path to MMDD_HHMMSS_trajectory.pcd */
 void SLAM::save_map(const std::string& stamp) const {
     if (global_map.points().cols() == 0) {
@@ -284,24 +313,10 @@ void SLAM::save_poses(const std::string& stamp) const {
         std::cerr << "Failed to save poses to " << path << '\n';
 }
 
-/* Destructor*/
-void SLAM::reset_tracking() {
-    ImuBuffer.clear();
-    LoopDetector.clear();
-    feature_ops.reset();
-    pointclouds.clear();
-    pose_history.clear();
-    transformation_history.clear();
-    current_pose=Pose{};
-    global_map.clear();
-    last_pair_points=0;
-    last_frame_points=0;
-    accepted_frames=0;
-    previous_camera_to_world=Eigen::Matrix4f::Identity();
-}
-
 /**
- * update pose history w/ IMU
+ * NOT INTEGRATED (IMU)
+ * - update pose history w/ IMU rotation
+ * - don't delete yet, dependencies of imu tests
  */
 void SLAM::update_pose_history(const Pose& latest, const Eigen::Vector3d& translation){
 
