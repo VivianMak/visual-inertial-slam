@@ -116,9 +116,4 @@ private:
     // update pose history (only with imu for now)
     void update_pose_history(const Pose& latest, const Eigen::Vector3d& translation);
 
-
-    // TEMPORARY: print a transform's time and 4x4 matrix
-    static void printMat(const Pose& mat);
-
-
 }; // class SLAM

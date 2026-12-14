@@ -40,11 +40,11 @@ gtest_discover_tests(test_closure)
 
 
 # Focused regression checks; build explicitly with --target test_tracking_pipeline.
-add_executable(test_tracking_pipeline EXCLUDE_FROM_ALL tests/test_tracking_pipeline.cpp)
+add_executable(test_tracking_pipeline EXCLUDE_FROM_ALL test_tracking_pipeline.cpp)
 target_include_directories(test_tracking_pipeline PRIVATE ${OpenCV_INCLUDE_DIRS})
 target_link_libraries(test_tracking_pipeline PRIVATE slam_lib imu_lib types ${OpenCV_LIBS} Threads::Threads)
 
 # Hardware-independent point-cloud fusion regression tests.
-add_executable(test_pointcloud_fusion tests/test_pointcloud_fusion.cpp)
+add_executable(test_pointcloud_fusion test_pointcloud_fusion.cpp)
 target_link_libraries(test_pointcloud_fusion PRIVATE types)
 add_test(NAME pointcloud_fusion COMMAND test_pointcloud_fusion)

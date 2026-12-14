@@ -1,5 +1,6 @@
 #include "slam/slam.hpp"
 #include "slam/visualizations.hpp"
+#include "core/helpers.hpp"
 
 #include <iostream>
 #include <memory>

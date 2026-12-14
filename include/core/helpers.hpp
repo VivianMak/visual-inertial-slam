@@ -1,8 +1,12 @@
+#pragma once
+
 #include <iostream>
 #include <Eigen/Geometry>
 
+#include "core/types.hpp"
+
 /* Print a formatted matrix. */
-void printMat(const Pose& mat) {
+inline void printMat(const Pose& mat) {
 
     // print time
     std::cout << "t = " << mat.time << " s\n";
