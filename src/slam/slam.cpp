@@ -126,6 +126,10 @@ void SLAM::run() {
         } catch (const MotionEstimationError& error) {
             std::cerr << "Skipping frame: " << error.what() << '\n';
             view.showMotion(feature_ops);
+
+            if (accepted_frames <= 1)
+                reset_tracking();
+
             continue;
         }
 
