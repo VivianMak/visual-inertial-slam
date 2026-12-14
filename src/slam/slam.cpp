@@ -3,8 +3,10 @@
 #include "core/helpers.hpp"
 #include "core/params.hpp"
 #include "core/pcd.hpp"
+#include "loop_closure/closure.hpp"
 
 #include <iostream>
+#include <print>
 #include <memory>
 #include <atomic>
 #include <chrono>
@@ -18,7 +20,6 @@
 #include <thread>
 #include <utility>
 
-// MERGE: Removed IMU Collector class
 
 // First Ctrl+C ends the run cleanly (so the map can still be saved); a second one kills the program.
 static std::atomic<bool> stop_requested = false;
@@ -81,13 +82,13 @@ void SLAM::run() {
     Visualizations view(VISUALIZATIONS);
     reset_tracking();
 
-    // Initalize and start pipeline
-    init_device();
-    pipeline->start();
-
     // Ctrl+C stops the loop; without the pop-up windows it is the only way to end a run.
     stop_requested = false;
     std::signal(SIGINT, requestStop);
+
+    // Initalize and start pipeline
+    init_device();
+    pipeline->start();
 
     // while camera is running and returning data. 
     while (pipeline->isRunning() && !stop_requested) 
@@ -130,7 +131,12 @@ void SLAM::run() {
         print_mapping_status();
         view.showMap(global_map.points());
         if (!view.renderOnce()) break;
-        // TODO: exit if we detect loop closure.
+
+        // Check for loop closure
+        if(LoopDetector.detected_loop_closure()){
+            std::println("LOOP IS CLOSED, exiting program.");
+            break;
+        }
     }
 
     std::signal(SIGINT, SIG_DFL);
@@ -260,6 +266,7 @@ void SLAM::save_map() const {
 /* Destructor*/
 void SLAM::reset_tracking() {
     ImuBuffer.clear();
+    LoopDetector.clear();
     feature_ops.reset();
     pointclouds.clear();
     pose_history.clear();

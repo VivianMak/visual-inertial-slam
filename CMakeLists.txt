@@ -82,6 +82,15 @@ target_link_libraries(imu_lib PUBLIC
     Eigen3::Eigen
 )
 
+# LOOP CLOSURE NODE
+add_library(closure_lib src/loop_closure/closure.cpp)
+target_include_directories(closure_lib PUBLIC include)
+target_link_libraries(closure_lib PUBLIC
+    types
+    Eigen3::Eigen
+    ${OpenCV_LIBS}
+)
+
 # SLAM NODE
 add_library(slam_lib
     src/slam/slam.cpp
@@ -92,25 +101,14 @@ target_compile_definitions(slam_lib PRIVATE PROJECT_ROOT="${CMAKE_SOURCE_DIR}") 
 target_link_libraries(slam_lib
     PUBLIC
     types
-    imu_lib 
-    depthai::core 
+    imu_lib
+    closure_lib
+    depthai::core
     Eigen3::Eigen
-    PRIVATE 
-    ${OpenCV_LIBS}
-    Python3::Python     # plot/plot.hpp (matplotlib-cpp)
-)
 
-# LOOP CLOSURE NODE
-add_library(closure_lib src/loop_closure/closure.cpp)
-target_include_directories(closure_lib PUBLIC include)
-target_link_libraries(closure_lib PUBLIC
-    types
-    Eigen3::Eigen
+    PRIVATE
     ${OpenCV_LIBS}
-)
-
-target_link_libraries(slam_lib PRIVATE
-    OpenGL::GL
+    OpenGL::GL          # CloudPeek
     GLEW::GLEW
     glfw
     Threads::Threads
@@ -121,7 +119,6 @@ target_link_libraries(slam_lib PRIVATE
 add_executable(slam src/main.cpp)
 target_link_libraries(slam PRIVATE 
     slam_lib 
-    imu_lib
 )
 
 

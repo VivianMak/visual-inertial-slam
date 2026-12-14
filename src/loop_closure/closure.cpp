@@ -25,7 +25,7 @@ namespace LOOP_CLOSURE{
     // user can keep recording.
 
     // TUNEABLE VALUES
-    // - DELAY: distace (m) or frames (secs) until checking for loop closure
+    // - DELAY: distace (mm) or frames (secs) until checking for loop closure
     // - IGNORE_HIST: searching for the "closure" wihtin some subset of >n previous frames
     // - CLOSURE_DIST_THRES: threshold for two frames to count as closure
 
@@ -55,7 +55,7 @@ namespace LOOP_CLOSURE{
         // Add index from pose history
         _cloud.ids.push_back(history_idx);
         size_t idx = _cloud.ids.size() - 1;
-        _tree.addPoints(idx, idx);
+        _tree->addPoints(idx, idx);
 
         return true;
     }
@@ -94,7 +94,7 @@ namespace LOOP_CLOSURE{
             // The dynamic tree has no knnSearch, only findNeighbors with a result set
             nanoflann::KNNResultSet<double, size_t> result(1);     // num closest
             result.init(&nearest_idx, &nearest_dist_sq);            // Output buffers for point index and squared distance
-            _tree.findNeighbors(result, history[pose_id].t.data()); // query point (.data() is Eigen's function that returns a pointer to the first element of the vector's storage)
+            _tree->findNeighbors(result, history[pose_id].t.data()); // query point (.data() is Eigen's function that returns a pointer to the first element of the vector's storage)
             size_t found = result.size();
 
             // Check CLOSURE_DIST_THRESH with closest point (L2_Simple_Adaptor gives squared distance)
@@ -110,7 +110,7 @@ namespace LOOP_CLOSURE{
                 std::println("[LOOP CLOSURE] Detected with matched frames {} and {}.", pose_id, match_id);
                 std::cout << "  Current pose: t: " << history[pose_id].t.transpose() << "\n";
                 std::cout << "  Matched pose: t: " << history[match_id].t.transpose() << "\n";
-                std::println("  Distance: {} m", std::sqrt(nearest_dist_sq));
+                std::println("  Distance: {} mm", std::sqrt(nearest_dist_sq));
 
                 // Closure detected
                 return true;
@@ -124,6 +124,16 @@ namespace LOOP_CLOSURE{
         // No closure detected
         return false;
 
+    }
+
+    /**
+     * Forget every indexed pose and match. Tree entries are indices into pose_history,
+     * so this must be called whenever pose_history is cleared.
+     */
+    void LoopDetector::clear(){
+        _cloud.ids.clear();
+        _matched_frame_ids.clear();
+        _tree = std::make_unique<NF_KDTree>(3, _cloud);
     }
 
 } //namespace LOOP_CLOSURE

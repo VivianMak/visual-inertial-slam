@@ -11,6 +11,7 @@
 #include "core/types.hpp"
 #include "imu/imu.hpp"
 #include "features/feature_matching_and_detection.h"
+#include "loop_closure/closure.hpp"
 
 class SLAM{
 
@@ -79,6 +80,9 @@ private:
     // IMU NODE ~~~~~~~~~~~~~~~
     // Instance of the IMU Class - keeps track of rolling buffer of imu readings
     IMU::ImuBuffer ImuBuffer;
+
+    // Intance of Loop Closure Class (indexes into pose_history, so it is declared after it)
+    LOOP_CLOSURE::LoopDetector LoopDetector{&pose_history};
 
     // FEATURE MATCHING NODE  ~~~~~~~~~~~~~~~
     // Instance of FEATURES Class

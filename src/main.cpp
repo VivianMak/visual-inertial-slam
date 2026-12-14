@@ -2,8 +2,6 @@
 #include <iostream>
 
 #include "slam/slam.hpp"
-#include "imu/imu.hpp"
-
 
 int main(){
     // dont need arguments for now

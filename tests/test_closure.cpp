@@ -15,9 +15,9 @@ TEST(LoopClosure, initalization){
     std::deque<Pose> history;
     LoopDetector detector(&history);
 
-    EXPECT_EQ(detector.configs().DISTANCE_DELAY, 0.1);
+    EXPECT_EQ(detector.configs().DISTANCE_DELAY, 100.0);
     EXPECT_EQ(detector.configs().IGNORE_HISTORY, 15);
-    EXPECT_EQ(detector.configs().CLOSURE_DIST_THRESH, 0.5);
+    EXPECT_EQ(detector.configs().CLOSURE_DIST_THRESH, 500.0);
     EXPECT_EQ(detector.configs().CLOSURE_FEATURE_THRES, 50);
 
     // Starts with no poses
@@ -25,22 +25,22 @@ TEST(LoopClosure, initalization){
 
     // Able to pass in values for configs
     LoopDetector custom(&history, {
-        .DISTANCE_DELAY = 0.25,
+        .DISTANCE_DELAY = 250.0,
         .IGNORE_HISTORY = 30,
-        .CLOSURE_DIST_THRESH = 1.0,
+        .CLOSURE_DIST_THRESH = 1000.0,
         .CLOSURE_FEATURE_THRES = 100
     });
 
-    EXPECT_EQ(custom.configs().DISTANCE_DELAY, 0.25);
+    EXPECT_EQ(custom.configs().DISTANCE_DELAY, 250.0);
     EXPECT_EQ(custom.configs().IGNORE_HISTORY, 30);
-    EXPECT_EQ(custom.configs().CLOSURE_DIST_THRESH, 1.0);
+    EXPECT_EQ(custom.configs().CLOSURE_DIST_THRESH, 1000.0);
     EXPECT_EQ(custom.configs().CLOSURE_FEATURE_THRES, 100);
 }
 
 TEST(LoopClosure, adding_points)
 {
     std::deque<Pose> history;
-    LoopDetector detector(&history);    // DISTANCE_DELAY = 0.1 m
+    LoopDetector detector(&history);    // DISTANCE_DELAY = 100 mm
 
     // Same as the SLAM node: push to pose_history, then try adding the newest pose
     auto add = [&](double x) {
@@ -49,10 +49,10 @@ TEST(LoopClosure, adding_points)
     };
 
     EXPECT_TRUE(add(0.0));      // first pose always added
-    EXPECT_FALSE(add(0.05));    // 0.05 m from last added (0.0), skipped
-    EXPECT_TRUE(add(0.12));     // 0.12 m from last added (0.0), not from the skipped 0.05
-    EXPECT_FALSE(add(0.2));     // 0.08 m from last added (0.12), skipped
-    EXPECT_TRUE(add(1.0));
+    EXPECT_FALSE(add(50.0));    // 50 mm from last added (0), skipped
+    EXPECT_TRUE(add(120.0));    // 120 mm from last added (0), not from the skipped 50
+    EXPECT_FALSE(add(200.0));   // 80 mm from last added (120), skipped
+    EXPECT_TRUE(add(1000.0));
 
     // All poses stay in history, only the added ones are in the tree
     EXPECT_EQ(history.size(), 5);
@@ -65,26 +65,26 @@ TEST(LoopClosure, testing_config_values){
     // Make some fake poses
     Eigen::Quaterniond world_up = Eigen::Quaterniond::FromTwoVectors(Eigen::Vector3d::UnitX(), Eigen::Vector3d::UnitZ()); // +z
 
-    // 10 linear poses along +x, 1m apart: (0,0,0) -> (9,0,0)
+    // 10 linear poses along +x, 1000 mm apart: (0,0,0) -> (9000,0,0)
     std::deque<Pose> history = {
         Pose{.time = 0, .q = world_up, .t = Eigen::Vector3d(0, 0, 0)},
-        Pose{.time = 1, .q = world_up, .t = Eigen::Vector3d(1, 0, 0)},
-        Pose{.time = 2, .q = world_up, .t = Eigen::Vector3d(2, 0, 0)},
-        Pose{.time = 3, .q = world_up, .t = Eigen::Vector3d(3, 0, 0)},
-        Pose{.time = 4, .q = world_up, .t = Eigen::Vector3d(4, 0, 0)},
-        Pose{.time = 5, .q = world_up, .t = Eigen::Vector3d(5, 0, 0)},
-        Pose{.time = 6, .q = world_up, .t = Eigen::Vector3d(6, 0, 0)},
-        Pose{.time = 7, .q = world_up, .t = Eigen::Vector3d(7, 0, 0)},
-        Pose{.time = 8, .q = world_up, .t = Eigen::Vector3d(8, 0, 0)},
-        Pose{.time = 9, .q = world_up, .t = Eigen::Vector3d(9, 0, 0)},
+        Pose{.time = 1, .q = world_up, .t = Eigen::Vector3d(1000, 0, 0)},
+        Pose{.time = 2, .q = world_up, .t = Eigen::Vector3d(2000, 0, 0)},
+        Pose{.time = 3, .q = world_up, .t = Eigen::Vector3d(3000, 0, 0)},
+        Pose{.time = 4, .q = world_up, .t = Eigen::Vector3d(4000, 0, 0)},
+        Pose{.time = 5, .q = world_up, .t = Eigen::Vector3d(5000, 0, 0)},
+        Pose{.time = 6, .q = world_up, .t = Eigen::Vector3d(6000, 0, 0)},
+        Pose{.time = 7, .q = world_up, .t = Eigen::Vector3d(7000, 0, 0)},
+        Pose{.time = 8, .q = world_up, .t = Eigen::Vector3d(8000, 0, 0)},
+        Pose{.time = 9, .q = world_up, .t = Eigen::Vector3d(9000, 0, 0)},
     };
 
     // DISTANCE_DELAY
     // Call add_point directly, so IGNORE_HISTORY plays no part.
-    // A pose is only added once it is >= DISTANCE_DELAY (1.5m) from the last added pose.
-    // Poses are 1m apart, so every 2nd pose is added.
+    // A pose is only added once it is >= DISTANCE_DELAY (1500 mm) from the last added pose.
+    // Poses are 1000 mm apart, so every 2nd pose is added.
     {
-        LoopDetector detector(&history, {.DISTANCE_DELAY = 1.5});
+        LoopDetector detector(&history, {.DISTANCE_DELAY = 1500.0});
 
         for (size_t i = 0; i < history.size(); i++){
             EXPECT_EQ(detector.add_point(i), i % 2 == 0) << "pose " << i;
@@ -93,14 +93,14 @@ TEST(LoopClosure, testing_config_values){
     }
 
     // IGNORE_HISTORY
-    // DISTANCE_DELAY (0.1m) is below the 1m spacing, so every pose passes the delay check
+    // DISTANCE_DELAY (100 mm) is below the 1000 mm spacing, so every pose passes the delay check
     // and only IGNORE_HISTORY decides what is in the tree.
     // detected_loop_closure only looks at the newest pose, so push poses in one at a time like the SLAM node.
     // After pushing pose i, the tree holds poses 0 .. i - IGNORE_HISTORY: the newest IGNORE_HISTORY poses are never searched.
     {
         const size_t ignore = 2;
         std::deque<Pose> live_history;
-        LoopDetector detector(&live_history, {.DISTANCE_DELAY = 0.1, .IGNORE_HISTORY = ignore});
+        LoopDetector detector(&live_history, {.DISTANCE_DELAY = 100.0, .IGNORE_HISTORY = ignore});
 
         for (size_t i = 0; i < history.size(); i++){
             live_history.push_back(history[i]);
@@ -128,20 +128,20 @@ TEST(LoopClosure, rectangle_closure){
     const Quaterniond face_nx = Quaterniond::FromTwoVectors(Vector3d::UnitZ(), -Vector3d::UnitX());  // -x
     const Quaterniond face_ny = Quaterniond::FromTwoVectors(Vector3d::UnitZ(), -Vector3d::UnitY());  // -y
 
-    // 2 by 4m rectangle, 1m steps: (0,0) -> (4,0) -> (4,2) -> (0,2) -> (0,0)
+    // 2 by 4 m rectangle in mm, 1000 mm steps: (0,0) -> (4000,0) -> (4000,2000) -> (0,2000) -> (0,0)
     const std::vector<Pose> rectangle = {
         Pose{.time =  0, .q = face_px, .t = Vector3d(0, 0, 0)},   // start
-        Pose{.time =  1, .q = face_px, .t = Vector3d(1, 0, 0)},
-        Pose{.time =  2, .q = face_px, .t = Vector3d(2, 0, 0)},
-        Pose{.time =  3, .q = face_px, .t = Vector3d(3, 0, 0)},
-        Pose{.time =  4, .q = face_px, .t = Vector3d(4, 0, 0)},   // corner
-        Pose{.time =  5, .q = face_py, .t = Vector3d(4, 1, 0)},
-        Pose{.time =  6, .q = face_py, .t = Vector3d(4, 2, 0)},   // corner
-        Pose{.time =  7, .q = face_nx, .t = Vector3d(3, 2, 0)},
-        Pose{.time =  8, .q = face_nx, .t = Vector3d(2, 2, 0)},
-        Pose{.time =  9, .q = face_nx, .t = Vector3d(1, 2, 0)},
-        Pose{.time = 10, .q = face_nx, .t = Vector3d(0, 2, 0)},   // corner
-        Pose{.time = 11, .q = face_ny, .t = Vector3d(0, 1, 0)},
+        Pose{.time =  1, .q = face_px, .t = Vector3d(1000, 0, 0)},
+        Pose{.time =  2, .q = face_px, .t = Vector3d(2000, 0, 0)},
+        Pose{.time =  3, .q = face_px, .t = Vector3d(3000, 0, 0)},
+        Pose{.time =  4, .q = face_px, .t = Vector3d(4000, 0, 0)},   // corner
+        Pose{.time =  5, .q = face_py, .t = Vector3d(4000, 1000, 0)},
+        Pose{.time =  6, .q = face_py, .t = Vector3d(4000, 2000, 0)},   // corner
+        Pose{.time =  7, .q = face_nx, .t = Vector3d(3000, 2000, 0)},
+        Pose{.time =  8, .q = face_nx, .t = Vector3d(2000, 2000, 0)},
+        Pose{.time =  9, .q = face_nx, .t = Vector3d(1000, 2000, 0)},
+        Pose{.time = 10, .q = face_nx, .t = Vector3d(0, 2000, 0)},   // corner
+        Pose{.time = 11, .q = face_ny, .t = Vector3d(0, 1000, 0)},
         Pose{.time = 12, .q = face_ny, .t = Vector3d(0, 0, 0)},   // back at start -> loop closure
     };
 
@@ -152,7 +152,7 @@ TEST(LoopClosure, rectangle_closure){
     LoopDetector detector(&history, configs);
 
     // Plot poses
-    if (PLOT_TEST) plotPoses(rectangle, "Rectangle loop", 0.5);
+    if (PLOT_TEST) plotPoses(rectangle, "Rectangle loop", 500);
 
     // Check that its 13 steps total
     EXPECT_EQ(rectangle.size(), 13);
@@ -175,8 +175,47 @@ TEST(LoopClosure, rectangle_closure){
 }
 
 
+TEST(LoopClosure, clear_resets_detector){
+
+    // 2 by 2 m square in mm, 1000 mm steps, back to the start -> one closure at the last pose
+    const std::vector<Eigen::Vector3d> square = {
+        {0, 0, 0}, {1000, 0, 0}, {2000, 0, 0}, {2000, 1000, 0}, {2000, 2000, 0},
+        {1000, 2000, 0}, {0, 2000, 0}, {0, 1000, 0}, {0, 0, 0},
+    };
+
+    LoopClosureConfigs configs;
+    configs.IGNORE_HISTORY = 2;
+
+    std::deque<Pose> history;
+    LoopDetector detector(&history, configs);
+
+    // Same as the SLAM node: push the newest pose, then query
+    auto drive = [&](){
+        for (size_t i = 0; i < square.size(); i++){
+            history.push_back(Pose{.time = static_cast<double>(i), .t = square[i]});
+            detector.detected_loop_closure();
+        }
+    };
+
+    drive();
+    ASSERT_EQ(detector.matched_frame_ids().size(), 1);
+
+    // SLAM's reset_tracking clears pose_history and the detector together
+    history.clear();
+    detector.clear();
+    EXPECT_EQ(detector.cloud().kdtree_get_point_count(), 0);
+    EXPECT_TRUE(detector.matched_frame_ids().empty());
+
+    // Same path again: same single closure, so no stale poses were left in the tree
+    drive();
+    const auto& matches = detector.matched_frame_ids();
+    ASSERT_EQ(matches.size(), 1);
+    EXPECT_EQ(matches[0].first, 8);
+    EXPECT_EQ(matches[0].second, 0);
+}
+
 TEST(LoopClosure, off_rectangle_closure){
-    // SHOULD BE RIGHT BEFORE THRESHOLD (0.1 off)
+    // SHOULD BE RIGHT BEFORE THRESHOLD (100 mm off)
 
     // Generate poses to make a closed rectangle (Claude)
     // Camera z axis (viewing direction) facing each direction of travel
@@ -186,21 +225,21 @@ TEST(LoopClosure, off_rectangle_closure){
     const Quaterniond face_nx = Quaterniond::FromTwoVectors(Vector3d::UnitZ(), -Vector3d::UnitX());  // -x
     const Quaterniond face_ny = Quaterniond::FromTwoVectors(Vector3d::UnitZ(), -Vector3d::UnitY());  // -y
 
-    // 2 by 4m rectangle, 1m steps: (0,0) -> (4,0) -> (4,2) -> (0,2) -> (0,0)
+    // 2 by 4 m rectangle in mm, 1000 mm steps: (0,0) -> (4000,0) -> (4000,2000) -> (0,2000) -> (0,0)
     const std::vector<Pose> rectangle = {
         Pose{.time =  0, .q = face_px, .t = Vector3d(0, 0, 0)},   // start
-        Pose{.time =  1, .q = face_px, .t = Vector3d(1, 0, 0)},
-        Pose{.time =  2, .q = face_px, .t = Vector3d(2, 0, 0)},
-        Pose{.time =  3, .q = face_px, .t = Vector3d(3, 0, 0)},
-        Pose{.time =  4, .q = face_px, .t = Vector3d(4, 0, 0)},   // corner
-        Pose{.time =  5, .q = face_py, .t = Vector3d(4, 1, 0)},
-        Pose{.time =  6, .q = face_py, .t = Vector3d(4, 2, 0)},   // corner
-        Pose{.time =  7, .q = face_nx, .t = Vector3d(3, 2, 0)},
-        Pose{.time =  8, .q = face_nx, .t = Vector3d(2, 2, 0)},
-        Pose{.time =  9, .q = face_nx, .t = Vector3d(1, 2, 0)},
-        Pose{.time = 10, .q = face_nx, .t = Vector3d(0, 2, 0)},   // corner
-        Pose{.time = 11, .q = face_ny, .t = Vector3d(0, 1, 0)},
-        Pose{.time = 12, .q = face_ny, .t = Vector3d(0, 0.6, 0)},   // back at start -> loop closure
+        Pose{.time =  1, .q = face_px, .t = Vector3d(1000, 0, 0)},
+        Pose{.time =  2, .q = face_px, .t = Vector3d(2000, 0, 0)},
+        Pose{.time =  3, .q = face_px, .t = Vector3d(3000, 0, 0)},
+        Pose{.time =  4, .q = face_px, .t = Vector3d(4000, 0, 0)},   // corner
+        Pose{.time =  5, .q = face_py, .t = Vector3d(4000, 1000, 0)},
+        Pose{.time =  6, .q = face_py, .t = Vector3d(4000, 2000, 0)},   // corner
+        Pose{.time =  7, .q = face_nx, .t = Vector3d(3000, 2000, 0)},
+        Pose{.time =  8, .q = face_nx, .t = Vector3d(2000, 2000, 0)},
+        Pose{.time =  9, .q = face_nx, .t = Vector3d(1000, 2000, 0)},
+        Pose{.time = 10, .q = face_nx, .t = Vector3d(0, 2000, 0)},   // corner
+        Pose{.time = 11, .q = face_ny, .t = Vector3d(0, 1000, 0)},
+        Pose{.time = 12, .q = face_ny, .t = Vector3d(0, 600, 0)},   // back at start -> loop closure
     };
 
     LoopClosureConfigs configs;
@@ -210,7 +249,7 @@ TEST(LoopClosure, off_rectangle_closure){
     LoopDetector detector(&history, configs);
 
     // Plot poses
-    if (PLOT_TEST) plotPoses(rectangle, "Rectangle loop", 0.5);
+    if (PLOT_TEST) plotPoses(rectangle, "Rectangle loop", 500);
 
     // Check that its 13 steps total
     EXPECT_EQ(rectangle.size(), 13);
