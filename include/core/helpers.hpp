@@ -6,6 +6,8 @@
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <numbers>
+#include <print>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -13,17 +15,33 @@
 
 #include "core/types.hpp"
 
+/* Print translation and rotation as a single turn (angle about a unit axis), easier to picture than a quaternion. */
+inline void printPose(const Pose& pose, bool print_time = true) {
+
+    if (print_time) std::println("t = {:.3f} s", pose.time);
+
+    // Eigen keeps the angle in [0, 180] deg; identity gives 0 deg about x
+    const Eigen::AngleAxisd rot(pose.q);
+    std::println("  t [mm]   x {:>9.1f}   y {:>9.1f}   z {:>9.1f}", pose.t.x(), pose.t.y(), pose.t.z());
+    std::println("  rot      {:.1f} deg about ({:.3f}, {:.3f}, {:.3f})",
+                 rot.angle() * 180.0 / std::numbers::pi, rot.axis().x(), rot.axis().y(), rot.axis().z());
+}
+
 /* Print a formatted matrix. */
 inline void printMat(const Pose& mat) {
 
     // print time
-    std::cout << "t = " << mat.time << " s\n";
+    std::println("t = {:.3f} s", mat.time);
 
-    // print full 4x4, fixed width so columns line up
+    // print full 4x4, fixed width + 3 decimals so columns line up (translation in mm fits up to -99999.999)
     const Eigen::Matrix4d m = mat.toIsometry().matrix();
-    for (int r = 0; r < 4; ++r) {
-        std::cout << "  [" << m.row(r) << "]\n";
+    for (int r = 0; r < 3; ++r) {
+        std::println("  [{:>10.3f} {:>10.3f} {:>10.3f} {:>10.3f} ]", m(r, 0), m(r, 1), m(r, 2), m(r, 3));
     }
+    // homogeneous row is always 0 0 0 1: no decimals, digit lined up with the units column above
+    std::println("  [{:>6}     {:>6}     {:>6}     {:>6}     ]", 0, 0, 0, 1);
+
+    printPose(mat, false);
 }
 
 /**
