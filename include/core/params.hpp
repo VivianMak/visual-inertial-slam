@@ -12,4 +12,4 @@ inline constexpr bool SAVE_PCD = false;
 
 // Save every pose in pose_history to data/poses/MMDD_HHMMSS.csv when a run ends
 // (same timestamp as the map). Read it back with loadPoses () in core/helpers.hpp.
-inline constexpr bool SAVE_POSES = true;
+inline constexpr bool SAVE_POSES = false;

@@ -68,6 +68,8 @@ private:
     std::deque<Pose> pose_history;
 
     // History of transforms (relative) -- incase we need this
+    // T_prev_cur: pose of current camera in previous camera frame, so pose_k = pose_(k-1) * trans_mat
+    // T_prev_cur: T_world_cur = T_world_prev * T_prev_cur 
     std::vector<Transform> transformation_history;
 
     // Current position (global frame)

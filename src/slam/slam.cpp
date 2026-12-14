@@ -132,8 +132,10 @@ void SLAM::run() {
         view.showMotion(feature_ops);
         store_frame(images,relative);
         view.appendPose(current_pose);
+
+        // Print to terminal
+        std::println("\n[APPEND POSE] Added new pose in global frame to history. (Length: {})", pose_history.size());
         printMat(current_pose);
-        std::cout << "Length of poses are: " << pose_history.size() << '\n';
 
         fuse_cloud_pair();
         print_mapping_status();
@@ -231,8 +233,9 @@ void SLAM::store_frame(const ImagePair& images, const Eigen::Matrix4f& relative_
     camera_to_world.matrix()=previous_camera_to_world.cast<double>();
     current_pose=Pose::fromIsometry(images.time,camera_to_world);
     pose_history.push_back(current_pose);
+    // Store T_prev_cur (inverse of PnP's T_cur_prev) so pose_k = pose_(k-1) * trans_mat
     Transform relative{.time=images.time};
-    relative.trans_mat.matrix()=relative_matrix.cast<double>();
+    relative.trans_mat=previous_to_current.inverse().cast<double>();
     transformation_history.push_back(relative);
 }
 

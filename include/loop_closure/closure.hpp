@@ -17,8 +17,8 @@ namespace LOOP_CLOSURE{
     // Tuneable configurations
     // Distances are in mm, the same units as SLAM's pose_history (stereo depth from the camera is in mm)
     struct LoopClosureConfigs{
-        double DISTANCE_DELAY = 100.0;          // mm - some distance between two frames to check for loop closure, avoid constant checking
-        size_t IGNORE_HISTORY = 15;             // int - searching for the "closure" wihtin some subset of >n previous frames
+        double DISTANCE_DELAY = 60.0;          // mm - some distance between two frames to check for loop closure, avoid constant checking
+        size_t IGNORE_HISTORY = 10;             // int - searching for the "closure" wihtin some subset of >n previous frames
         double CLOSURE_DIST_THRESH = 50.0;     // mm - euclidean shortest distance for closure
         size_t CLOSURE_FEATURE_THRES = 30;      // int - number of matched featuers for closure
     };
