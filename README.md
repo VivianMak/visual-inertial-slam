@@ -21,13 +21,25 @@ For this project, we used an OAK-D camera [2], which is a stereo camera that inc
 Figure 1 - Shows the architecture of our RGBD SLAM system. 
 
 ### Camera Pose Extraction from Features - Short Term Visual Data
+ORB feature detection
+
+brute force matching
+
+PnP 
+
+Ransac
+
+Data storage
 
 
 ### Loop Closure - Long Term Visual Data
 
 
 ### 3d Map Generation and Visualization
+ 
+point cloud fusion
 
+point cloud display. 
 
 ### External Libraries Used
 
@@ -55,7 +67,6 @@ DEPTHAI_BOOTUP_TIMEOUT=30000 ./build/slam
 ### Demo Video
 Video Link: https://youtu.be/LpiO9kqMhGA
 
-### Visualization of the Local Mapping
 
 ### Drift Tests 
 
