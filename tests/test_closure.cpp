@@ -13,14 +13,15 @@ using namespace LOOP_CLOSURE;
 
 TEST(LoopClosure, initalization){
 
-    // When no configs are passed in, its not empty
+    // When no configs are passed in, it uses the struct's defaults (compared to LoopClosureConfigs{} so retuning doesn't break this)
     std::deque<Pose> history;
     LoopDetector detector(&history);
+    const LoopClosureConfigs defaults;
 
-    EXPECT_EQ(detector.configs().DISTANCE_DELAY, 100.0);
-    EXPECT_EQ(detector.configs().IGNORE_HISTORY, 15);
-    EXPECT_EQ(detector.configs().CLOSURE_DIST_THRESH, 500.0);
-    EXPECT_EQ(detector.configs().CLOSURE_FEATURE_THRES, 50);
+    EXPECT_EQ(detector.configs().DISTANCE_DELAY, defaults.DISTANCE_DELAY);
+    EXPECT_EQ(detector.configs().IGNORE_HISTORY, defaults.IGNORE_HISTORY);
+    EXPECT_EQ(detector.configs().CLOSURE_DIST_THRESH, defaults.CLOSURE_DIST_THRESH);
+    EXPECT_EQ(detector.configs().CLOSURE_FEATURE_THRES, defaults.CLOSURE_FEATURE_THRES);
 
     // Starts with no poses
     EXPECT_EQ(detector.cloud().kdtree_get_point_count(), 0);
@@ -42,7 +43,7 @@ TEST(LoopClosure, initalization){
 TEST(LoopClosure, adding_points)
 {
     std::deque<Pose> history;
-    LoopDetector detector(&history);    // DISTANCE_DELAY = 100 mm
+    LoopDetector detector(&history, {.DISTANCE_DELAY = 100.0});   // set explicitly, independent of the default
 
     // Same as the SLAM node: push to pose_history, then try adding the newest pose
     auto add = [&](double x) {
