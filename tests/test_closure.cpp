@@ -3,9 +3,11 @@
 #include <cmath>
 
 #include "core/params.hpp"
+#include "core/helpers.hpp"
 #include "plot/plot.hpp"
 #include "core/types.hpp"
 #include "loop_closure/closure.hpp"
+#include "loop_closure/replay.hpp"
 
 using namespace LOOP_CLOSURE;
 
@@ -270,4 +272,26 @@ TEST(LoopClosure, off_rectangle_closure){
     // EXPECT_EQ(matches[0].first, 12);
     // EXPECT_EQ(matches[0].second, 0);
     
+}
+
+TEST(LoopClosure, closure_from_saved_poses){
+
+    // Same workflow as replaying a ./slam run: save poses to a file, then replay it into the detector
+    // 2 by 2 m square in mm, back to the start -> one closure at the last pose
+    std::deque<Pose> run;
+    const std::vector<Eigen::Vector3d> square = {
+        {0, 0, 0}, {1000, 0, 0}, {2000, 0, 0}, {2000, 1000, 0}, {2000, 2000, 0},
+        {1000, 2000, 0}, {0, 2000, 0}, {0, 1000, 0}, {0, 0, 0},
+    };
+    for (size_t i = 0; i < square.size(); i++)
+        run.push_back(Pose{.time = static_cast<double>(i), .t = square[i]});
+
+    const std::filesystem::path path = std::filesystem::temp_directory_path() / "vio_test_closure_poses.csv";
+    ASSERT_TRUE(savePoses(path, run));
+    const auto matches = replayLoopClosure(path, {.IGNORE_HISTORY = 2}, PLOT_TEST);
+    std::filesystem::remove(path);
+
+    ASSERT_EQ(matches.size(), 1);
+    EXPECT_EQ(matches[0].first, 8);
+    EXPECT_EQ(matches[0].second, 0);
 }
