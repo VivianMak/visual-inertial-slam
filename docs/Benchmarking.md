@@ -1,6 +1,6 @@
 # Benchmarking Device
 
-
+The following tests are to benchmark OpenCV's PnP algorithm on the Luxonis device.
 
 ## PnP Rotation (Yaw)
 
@@ -69,48 +69,25 @@ Given more time, I would like to perform the following test:
 
 ## PnP Translation (x, y, z)
 
-Explanation of test
+I ran this test by setting the parameter `RECORD_GROUND_TRUTH = true`, and setting each ground truth step to `50mm`. While running `./slam` I slowly move the camera along one axis next to a ruler (presence of human error), and pressed `ENTER` every ground truth step.
+
+To plot the data, run: `python3 utils/benchmark_helper/plot_translation_error.py data/poses/MMDD_HHMMSS.csv x`
 
 
 <img src="../media/benchmark/translation_test.png" alt="Tranlation test setup" width="500">
 
-### How to Record
-
-1. Set `RECORD_GROUND_TRUTH = true` in `include/core/params.hpp` (step size is `GROUND_TRUTH_STEP_MM`, 50 mm), rebuild, and run `./slam`.
-2. Move the camera one step along one axis, hold still, press **Enter**. Each Enter adds one step
-   (50, 100, 150 mm, ...) and is confirmed with the pose it was matched to, e.g. `[TRUTH #2] 100 mm at pose 57`.
-3. Ctrl+C to end. The steps save next to the poses as `data/poses/MMDD_HHMMSS_truth.csv`.
-4. Compare along the axis you moved: `python3 utils/benchmark_helper/plot_translation_error.py data/poses/MMDD_HHMMSS.csv x`
-   prints the drift at each step (mean / median of the poses in the second before Enter) with the other two
-   axes as reference, and saves `MMDD_HHMMSS_translation_x.png`.
 
 ### Recorded Data
 
-| Axis | Run |
-|---|---|
-| x | `1215_122120` |
-| y | `1215_122357` |
-| z | `1215_041103` |
-
-<table>
-  <tr>
-    <td><img src="../media/benchmark/pnp_translation_x.png" alt="PnP translation along x"></td>
-    <td><img src="../media/benchmark/pnp_translation_y.png" alt="PnP translation along y"></td>
-  </tr>
-  <tr>
-    <td><img src="../media/benchmark/pnp_translation_z.png" alt="PnP translation along z"></td>
-    <td></td>
-  </tr>
-</table>
+<img src="../media/benchmark/pnp_translation_x.png" alt="PnP translation along x">
+<img src="../media/benchmark/pnp_translation_y.png" alt="PnP translation along y">
+<img src="../media/benchmark/pnp_translation_z.png" alt="PnP translation along z">
 
 ### Qualitative Results
 
-Drift is measured − expected translation in mm, mean / median over the poses held before each Enter.
-The other two axes should stay at 0.
-
 **x, run `1215_122120`**
 
-| Step | Poses | Expected x | Drift (mean / median) | y (ref) | z (ref) |
+| Step | Poses | Expected x | Drift (mean / median) | y (ref = 0) | z (ref = 0) |
 |---:|---:|---:|---:|---:|---:|
 | 1 | 10–11 | 50 | −28.3 / −28.3 | −37.4 | −3.5 |
 | 2 | 16–17 | 100 | −63.0 / −63.0 | −44.0 | −16.9 |
@@ -119,7 +96,7 @@ The other two axes should stay at 0.
 
 **y, run `1215_122357`** (moved along −y; flipped so the steps read positive)
 
-| Step | Poses | Expected y | Drift (mean / median) | x (ref) | z (ref) |
+| Step | Poses | Expected y | Drift (mean / median) | x (ref = 0) | z (ref = 0) |
 |---:|---:|---:|---:|---:|---:|
 | 1 | 6–7 | 50 | −28.0 / −28.0 | −14.4 | −6.4 |
 | 2 | 10–11 | 100 | +49.2 / +49.2 | −49.4 | −44.6 |
@@ -128,14 +105,26 @@ The other two axes should stay at 0.
 
 **z, run `1215_041103`**
 
-| Step | Poses | Expected z | Drift (mean / median) | x (ref) | y (ref) |
+| Step | Poses | Expected z | Drift (mean / median) | x (ref = 0) | y (ref = 0) |
 |---:|---:|---:|---:|---:|---:|
 | 1 | 4–5 | 50 | +3.1 / +3.1 | +21.2 | −15.2 |
 | 2 | 12–13 | 100 | +1.4 / +1.4 | +24.8 | −32.6 |
 | 3 | 20–21 | 150 | +6.9 / +6.9 | +47.1 | −30.8 |
 | 4 | 28–29 | 200 | +11.1 / +11.1 | +64.9 | −22.3 |
 
----
+### Analysis
+- The translation is accurate along the z axis, but not at all with the x and y axis
+
+
+### Additional Tests
+
+Given more time, I would like to perform the following test:
+- more refined steps along each axis
+- have a proper test setup to ensure linear transformation
+
+<br>
+
+
 ## IMU (Rotation ONLY)
 
 Readings from this [commit](https://github.com/VivianMak/visual-inertial-slam/commit/6f940a27bfc122b2555476bc798a7add6034d011)
@@ -170,7 +159,7 @@ upside down:
 ```
 
 
-## Resources
+### Resources
 
 - https://en.wikipedia.org/wiki/Rodrigues%27_rotation_formula
 - see vivians notebook
