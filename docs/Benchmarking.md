@@ -1,6 +1,17 @@
-# Testing the imu node
+# Benchmarking Device
+
+TODO
+- testing the drift from rotation
+  - rotate around each axis (x,y,z)
+  - record in a controlled room with good lighting and distrinct features -- esentailly do best case scenario
+  - also do worst case scenario
+- testing the drift from translation
 
 
+
+
+
+## IMU (Rotation ONLY)
 
 Readings from this [commit](https://github.com/VivianMak/visual-inertial-slam/commit/6f940a27bfc122b2555476bc798a7add6034d011)
 
@@ -32,7 +43,6 @@ upside down:
   [  0.0000   0.0000   0.0000   1.0000]
 
 ```
-
 
 
 ## Resources
