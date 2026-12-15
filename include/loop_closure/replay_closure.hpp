@@ -60,8 +60,12 @@ namespace LOOP_CLOSURE{
             }
             const double arrow_length = std::max(0.05 * (hi - lo).maxCoeff(), 1.0);
 
+            // Poses in the kd tree (spaced by DISTANCE_DELAY, lagging IGNORE_HISTORY) vs every pose plotted
+            const size_t indexed = detector.cloud().kdtree_get_point_count();
+
             plotPoses(history, path.filename().string() + ": " + std::to_string(matches.size()) +
-                      " loop closure(s), red lines (mm)", arrow_length);
+                      " loop closures\n" + std::to_string(indexed) + "/" +
+                      std::to_string(history.size()) + " poses searchable for closure", arrow_length);
         }
 
         return matches;

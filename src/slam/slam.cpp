@@ -146,11 +146,11 @@ void SLAM::run() {
         view.showMap(global_map.points());
         if (!view.renderOnce()) break;
 
-        // Check for loop closure
-        if(LoopDetector.detected_loop_closure()){
-            std::println("LOOP IS CLOSED, exiting program.");
-            break;
-        }
+        // // Check for loop closure
+        // if(LoopDetector.detected_loop_closure()){
+        //     std::println("LOOP IS CLOSED, exiting program.");
+        //     break;
+        // }
     }
 
     // End device pipeline

@@ -67,9 +67,9 @@ void plotPoses(const Poses& poses, const std::string& title = "Pose trajectory",
     plt::set_zlim(cz - half, cz + half);
     plt::set_aspect_equal();
 
-    plt::xlabel("x");
-    plt::ylabel("y");
-    plt::set_zlabel("z");
+    plt::xlabel("x (mm)");
+    plt::ylabel("y (mm)");
+    plt::set_zlabel("z (mm)");
     plt::title(title);
     plt::show();
 }
