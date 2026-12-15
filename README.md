@@ -20,16 +20,12 @@ For this project, we used an OAK-D camera [2], which is a stereo camera that inc
 ![alt text](media/SystemArchitecture.png)
 Figure 1 - Shows the architecture of our RGBD SLAM system. 
 
+Our system can be broadly divided into three components: short-term visual data processing, long-term visual data processing, and data visualization. Short-term visual data processing involves processing each incoming image and determining how the camera has moved relative to the previous image. Once this transformation is estimated, it is applied to a point cloud generated from the RGB frame and its corresponding depth map. However, displaying all these points would sacrifice real-time performance due to the large volume of data. To address this, only points that do not overlap with existing points are stored.
+Our long-term visual data node runs every frame and checks for potential loop closures by determining whether the current pose is sufficiently close to a previous pose, excluding the 10 most recent poses. Currently, our system does not implement global map optimization using loop closure to correct accumulated pose drift. This remains a direction for future work.
+
 ### Camera Pose Extraction from Features - Short Term Visual Data
-ORB feature detection
+Visual features on the current and previous image are detected using ORB. These features are then matched based on similarity in previous image and current image. For feature matching brute force matching is used. PnP RANSAC on the features with valid depths is used to determine the camera transformation that happened between both images using all the features. This transformation matrix can be accumelated over time to estimate the camera pose and merge RGBD data intoa  global point cloud
 
-brute force matching
-
-PnP 
-
-Ransac
-
-Data storage
 
 
 ### Loop Closure - Long Term Visual Data
@@ -37,10 +33,8 @@ Data storage
 
 ### 3d Map Generation and Visualization
  
-point cloud fusion
-
-point cloud display. 
-
+In order to maintain realtime performance and reduce the noise in pointclouds, some points are ommitted. These are points with invalid depth because the objects were either too far away or too close. Points that were too close to other points in the pointcloud were also ommitted. Additionally 1 pointcloud was made for every 2 valid frames. Both frames would be compared to find points that were shared in both. These points would then be averaged and displayed. This was to reduce noise. 
+Point clouds are be visualized using cloudpeek which is a lightweight external library for visualizing pointclouds in realtime. 
 ### External Libraries Used
 
 - [DepthAI](https://github.com/luxonis/depthai-core/tree/main) - Used for interfacing with the camera and calculating depth from the stereocamera.
