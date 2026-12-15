@@ -22,14 +22,15 @@ Figure 1 - Shows the architecture of our RGBD SLAM system.
 
 Our system can be broadly divided into three components: short-term visual data processing, long-term visual data processing, and data visualization. Short-term visual data processing involves processing each incoming image and determining how the camera has moved relative to the previous image. Once this transformation is estimated, it is applied to a point cloud generated from the RGB frame and its corresponding depth map. However, displaying all these points would sacrifice real-time performance due to the large volume of data. To address this, only points that do not overlap with existing points are stored.
 Our long-term visual data node runs every frame and checks for potential loop closures by determining whether the current pose is sufficiently close to a previous pose, excluding the 10 most recent poses. 
-While our currently detects a loop closure, we do not implement global map optimization using loop closure to correct accumulated pose drift. This remains a direction for future work.
+While our currently detects a loop closure, we do not implement global map optimization using loop closure to correct accumulated pose drift. This remains a direction for future work. 
 
 ### Camera Pose Extraction from Features - Short Term Visual Data
-Visual features on the current and previous image are detected using ORB. These features are then matched based on similarity in previous image and current image. For feature matching brute force matching is used. PnP RANSAC on the features with valid depths is used to determine the camera transformation that happened between both images using all the features. This transformation matrix can be accumelated over time to estimate the camera pose and merge RGBD data intoa  global point cloud
+Visual features on the current and previous image are detected using ORB. These features are then matched based on similarity in previous image and current image. For feature matching brute force matching is used. PnP RANSAC on the features with valid depths is used to determine the camera transformation that happened between both images using all the features. This transformation matrix can be accumelated over time to estimate the camera pose and merge RGBD data into a  global point cloud
 
 
 
 ### Loop Closure - Long Term Visual Data
+While our system currently detects potential loop closures, we do not implement global map optimization to correct accumulated pose drift. In the future, we plan to implement global map optimization using GraphSLAM. The nodes of the graph would correspond to camera poses associated with keyframes stored in the KD-tree, while the edges would represent relative transformations between poses. Intermediate poses would be calculated relative to their preceding keyframes. When a loop closure is detected and geometrically verified, global pose graph optimization would be performed using the Gauss–Newton algorithm. The optimized poses would then be used to update the graph, KD-tree, and global point cloud accordingly. 
 
 
 ### 3d Map Generation and Visualization
@@ -78,4 +79,4 @@ Short term
 
 ## AI Acknowledgement
 
-- Ideas for testing the nodes and system architecture were brainstormed by us, some implementation done generatively
+- Ideas for testing the nodes and system architecture were brainstormed by us, some implementation was done generatively
