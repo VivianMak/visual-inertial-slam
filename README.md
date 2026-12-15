@@ -30,7 +30,19 @@ Visual features on the current and previous image are detected using ORB. These 
 
 
 ### Loop Closure - Long Term Visual Data
-While our system currently detects potential loop closures, we do not implement global map optimization to correct accumulated pose drift. In the future, we plan to implement global map optimization using GraphSLAM. The nodes of the graph would correspond to camera poses associated with keyframes stored in the KD-tree, while the edges would represent relative transformations between poses. Intermediate poses would be calculated relative to their preceding keyframes. When a loop closure is detected and geometrically verified, global pose graph optimization would be performed using the Gauss–Newton algorithm. The optimized poses would then be used to update the graph, KD-tree, and global point cloud accordingly. 
+
+The loop closure checks for a visual match between the current pose and any pose in history. It is calculted based on the euclidean distance of the x,y,z location in the world coordinate frame, but doesn't account for orientation. 
+The closure class keeps track and searches through the pose history via a Kd-tree to optimize compute time for a multi-dimension search space. However, a problem arises when the current pose automatically detects a loop closure with its previous frame. To prevent this, there are configurable values such as 
+
+- `DISTANCE_DELAY` to prevent checking for a loop closure until a new frame is some distance away from the previous frame
+- `IGNORE_HISTORY` that prevents the pose adding to the search tree until it is some frames away
+- `CLOSURE_DIST_THRESH` that is tuneable to set the minimum distance between poses to detect a loop closure
+- `CLOSURE_FEATURE_THRES` that is tunable to set the minimum matched features between poses to detect a loop closure. This additional steps accounts for the orientation of the pose by checking the images directly. __This method might be faster than encoding 6 dimensional values in the kd-tree.__
+
+Once a loop is detected, the slam pipeline ends...
+
+We have not implemented global map optimization to correct accumulated pose drift. In the future, we plan to implement global map optimization using GraphSLAM. The nodes of the graph would correspond to camera poses associated with keyframes stored in the KD-tree, while the edges would represent relative transformations between poses. Intermediate poses would be calculated relative to their preceding keyframes. When a loop closure is detected and geometrically verified, global pose graph optimization would be performed using the Gauss–Newton algorithm. The optimized poses would then be used to update the graph, KD-tree, and global point cloud accordingly. 
+
 
 
 ### 3d Map Generation and Visualization

@@ -4,6 +4,7 @@
 #include "core/params.hpp"
 #include "core/pcd.hpp"
 #include "loop_closure/closure.hpp"
+#include "benchmark/ground_truth.hpp"
 
 #include <iostream>
 #include <print>
@@ -97,6 +98,7 @@ void SLAM::run() {
     // Initalize and start pipeline
     init_device();
     pipeline->start();
+    GroundTruthLogger truth(RECORD_GROUND_TRUTH, GROUND_TRUTH_STEP_MM);   // Enter = one real step, for benchmarking translation
 
     // while camera is running and returning data. 
     while (pipeline->isRunning() && !stop_requested) 
@@ -135,6 +137,7 @@ void SLAM::run() {
 
         view.showMotion(feature_ops);
         store_frame(images,relative);
+        truth.setLatest(pose_history.size() - 1, current_pose.time);
         view.appendPose(current_pose);
 
         // Print to terminal
@@ -163,6 +166,7 @@ void SLAM::run() {
     const std::string stamp = runStamp();
     if (SAVE_PCD) save_map(stamp);
     if (SAVE_POSES) save_poses(stamp);
+    truth.save(std::filesystem::path(PROJECT_ROOT) / "data" / "poses" / (stamp + "_truth.csv"));
 }
 
 
