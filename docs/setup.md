@@ -28,6 +28,7 @@ sudo usermod -aG plugdev $USER
 * Wait a few seconds, then plug it back in.
 * **Log out and log back in** (or reboot your machine) so that group membership changes take effect.
 
+<br>
 
 # Installing the DepthAI API
 Build the DepthAI C++ library once and install it to `~/.local/depthai`, which this project links against.

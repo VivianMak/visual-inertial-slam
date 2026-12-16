@@ -1,12 +1,14 @@
 # Benchmarking Device
 
-
+The following tests are to benchmark OpenCV's PnP algorithm on the Luxonis device.
 
 ## PnP Rotation (Yaw)
 
 I ran this test by taping an image of the unit circle to my table in a room with unique features. I started with the camera's y+ axis flat on the table (upside down) and ran `./slam`. For 10 recorded poses, I kept the camera at 0°, then rotated the camera about its **positive** yaw to the desired degree and held it there for ~20 poses. Then I undid the rotation by brining the camera back to is original position.
 
 For benchmarking the rotation at larger degrees, I had to perform the rotation more slowly due to the processing delay and avoid an invalid match.
+
+<img src="../media/benchmark/rotation_test.png" alt="Rotation test setup" width="500">
 
 ### Recorded Data
 
@@ -67,13 +69,62 @@ Given more time, I would like to perform the following test:
 
 ## PnP Translation (x, y, z)
 
-Explanation of test
+I ran this test by setting the parameter `RECORD_GROUND_TRUTH = true`, and setting each ground truth step to `50mm`. While running `./slam` I slowly move the camera along one axis next to a ruler (presence of human error), and pressed `ENTER` every ground truth step.
+
+To plot the data, run: `python3 utils/benchmark_helper/plot_translation_error.py data/poses/MMDD_HHMMSS.csv x`
+
+
+<img src="../media/benchmark/translation_test.png" alt="Tranlation test setup" width="500">
+
 
 ### Recorded Data
 
+<img src="../media/benchmark/pnp_translation_x.png" alt="PnP translation along x">
+<img src="../media/benchmark/pnp_translation_y.png" alt="PnP translation along y">
+<img src="../media/benchmark/pnp_translation_z.png" alt="PnP translation along z">
+
 ### Qualitative Results
 
----
+**x, run `1215_122120`**
+
+| Step | Poses | Expected x | Drift (mean / median) | y (ref = 0) | z (ref = 0) |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 10–11 | 50 | −28.3 / −28.3 | −37.4 | −3.5 |
+| 2 | 16–17 | 100 | −63.0 / −63.0 | −44.0 | −16.9 |
+| 3 | 20–21 | 150 | −104.0 / −104.0 | −51.7 | −29.2 |
+| 4 | 26–27 | 200 | −143.5 / −143.5 | −63.6 | −54.3 |
+
+**y, run `1215_122357`** (moved along −y; flipped so the steps read positive)
+
+| Step | Poses | Expected y | Drift (mean / median) | x (ref = 0) | z (ref = 0) |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 6–7 | 50 | −28.0 / −28.0 | −14.4 | −6.4 |
+| 2 | 10–11 | 100 | +49.2 / +49.2 | −49.4 | −44.6 |
+| 3 | 12–13 | 150 | +20.4 / +20.4 | +44.0 | −64.4 |
+| 4 | 16–17 | 200 | −18.3 / −18.3 | +239.3 | −112.7 |
+
+**z, run `1215_041103`**
+
+| Step | Poses | Expected z | Drift (mean / median) | x (ref = 0) | y (ref = 0) |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 4–5 | 50 | +3.1 / +3.1 | +21.2 | −15.2 |
+| 2 | 12–13 | 100 | +1.4 / +1.4 | +24.8 | −32.6 |
+| 3 | 20–21 | 150 | +6.9 / +6.9 | +47.1 | −30.8 |
+| 4 | 28–29 | 200 | +11.1 / +11.1 | +64.9 | −22.3 |
+
+### Analysis
+- The translation is accurate along the z axis, but not at all with the x and y axis
+
+
+### Additional Tests
+
+Given more time, I would like to perform the following test:
+- more refined steps along each axis
+- have a proper test setup to ensure linear transformation
+
+<br>
+
+
 ## IMU (Rotation ONLY)
 
 Readings from this [commit](https://github.com/VivianMak/visual-inertial-slam/commit/6f940a27bfc122b2555476bc798a7add6034d011)
@@ -108,7 +159,7 @@ upside down:
 ```
 
 
-## Resources
+### Resources
 
 - https://en.wikipedia.org/wiki/Rodrigues%27_rotation_formula
 - see vivians notebook
