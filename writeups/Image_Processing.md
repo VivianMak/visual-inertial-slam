@@ -2,26 +2,59 @@
 
 Outline Document: https://docs.google.com/document/d/1Hz7tyRU8zlKcluSYOT_VcN5xi2gQ5nNrNfyRg7kLd4U/edit?tab=t.0
 
-## Introduction
-Things to include: brief description of your overall project, why you chose this project, anything else you think is relevant. 
-## Literature Review
+## Introduction (Vivian)
+> Things to include: brief description of your overall project, why you chose this project, anything else you think is relevant. 
+
+
+## Literature Review (Anika)
 Things to include: papers or other research you found and what you learned from them, also where did you see gaps in the work that has already been done and where your work would be relevant and fill those gaps. 
 
-## Problem Statement
+## Problem Statement (Vivian)
 Things to include: having chosen a broad project idea and done a literature review, what was your goal for this specific project?
 
-## Implementation
+## Implementation (BOTH)
 Things to include: algorithms you used - please also add descriptions of algorithms you may have used but did not work. I would like to see various things you tried, whether they worked or not, even if you had to pivot in your implementation methods. Please include any mathematical analysis relevant to your implementation. 
 
-## Results
+### Diagram Overview
+![alt text](../media/SystemArchitecture.png)
+Figure 1 - Shows the architecture of our RGBD SLAM system. 
+
+### Short Term Visual Data (Anika)
+
+#### Feature Extraction
+
+#### Feature Matching
+
+
+#### Camera Pose Extraction
+
+
+
+
+### Long Term Visual Data (Vivian)
+
+#### Loop Closure
+
+#### Global Map Optimization
+
+
+## Results (Vivian)
 Things to include: both negative and positive results, images, formulations, etc. 
 
-## Conclusion
+### Demo Video
+
+
+### Testing
+
+## Conclusion (Anika)
 What you learned, what would you have done differently, and any future work or future ideas. Are there any ethical implications of your work? Or can this work potentially be used in a way that does not align with your ethics or values?
 
-## References
+## References (Anika)
 
-## List of Figures
+## List of Figures (Vivian)
+
+
+
 
 
 ## Ethical Implications
