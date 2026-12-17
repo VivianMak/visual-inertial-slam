@@ -1,11 +1,43 @@
-# Visual (Inertial) SLAM
+# Visual SLAM: Data Structures and Algorithm Final Project
 
 > Anika Mahesh, Vivian Mak \
 > Data Structures and Algorithm, Fall 2026
 
 
-## Goal
-Building a real-time visual-SLAM, from scratch in C++, on the Luxonix OAK-D stereo cameras. The system builds a map of the environment in realtime and localizes itself as the camera moves.
+## Introduction
+In this project, we want to estimate a camera's position and orientation in real time while building a map of an unknown environment from visual inputs. This is solved through an algorithm called **S**imultaneous **L**ocalization **A**nd **M**apping.
+
+SLAM is an algorithm we've encountered throughout new literature and robotics courses. The algorithm "SLAM" is the foundation of robotic navigation and over the past decade, researchers have built upon this by incorporationing novel methods to reduce noise, optimize memory and compute time, and using different sensors. This algorithm is especially important when deploying robots in unseen environments, like search and rescue applications.
+
+We wanted to do a project where the choice of data structures is critical when handling large amounts of information. We also hadn't built a large project in C++ yet. This project is also part of Image Processing which led us to visual SLAM. The algorithm uses camera images to build a map while tracking the camera's position in it. Every frame adds a dense point cloud and a new pose that must be stored and searched again on the next frame to stay real time, so we used a KD-tree for nearby-pose lookup, a spatial hash grid to merge overlapping points, and a deque for the pose history.
+
+The goal of this project is to: **_Build a real-time visual-SLAM, from scratch in C++, on the Luxonix OAK-D stereo cameras. The system builds a map of the environment in realtime and localizes itself as the camera moves._**
+
+## Setup
+
+1. **Install DepthAI (C++).** See
+   [Installing the DepthAI API](../docs/setup.md#installing-the-depthai-api). We use `depthai-core` v3.12.1.
+2. **Camera permissions (Linux).** If you see `X_LINK_UNBOOTED` errors, see
+   [Connecting to the Camera](../docs/setup.md#connecting-to-the-camera).
+3. **Other dependencies:** Eigen3, OpenCV, GLEW, GLFW, TBB, OpenGL.
+
+### Running SLAM
+---
+Building the project:
+```bash
+cd ~/visual-inertial-slam
+cmake -S . -B build -D CMAKE_PREFIX_PATH=$HOME/.local/depthai
+cmake --build build --target slam -j$(nproc)
+```
+
+Running the project:
+```
+./build/slam
+```
+### Or watch the DEMO:
+Video Link: https://youtu.be/LpiO9kqMhGA
+
+<br>
 
 ## Background and Literature Review
 ### SLAM
@@ -30,80 +62,84 @@ For this project, we used an OAK-D camera [2], which is a stereo camera that inc
 ## System Architecture
 
 ### Diagram Overview
-![alt text](../media/SystemArchitecture.png)
-Figure 1 - Shows the architecture of our RGBD SLAM system. 
 
-Our system can be broadly divided into three components: short-term visual data processing, long-term visual data processing, and data visualization. Short-term visual data processing involves processing each incoming image and determining how the camera has moved relative to the previous image. Once this transformation is estimated, it is applied to a point cloud generated from the RGB frame and its corresponding depth map. However, displaying all these points would sacrifice real-time performance due to the large volume of data. To address this, only points that do not overlap with existing points are stored.
-Our long-term visual data node runs every frame and checks for potential loop closures by determining whether the current pose is sufficiently close to a previous pose, excluding the 10 most recent poses. 
-While our currently detects a loop closure, we do not implement global map optimization using loop closure to correct accumulated pose drift. This remains a direction for future work. 
+As shown in [Figure 1](#fig-architecture), our system uses a [Luxonis OAK-D Wide](https://shop.luxonis.com/products/oak-d-w) stereo camera, which outputs an RGB image, a corresponding depth map, and its camera intrinsic matrix. Processing is divided into three components: short-term visual data processing, long-term visual data processing, and data visualization. The short-term visual data node runs on every incoming frame. It extracts and matches features, then uses them to derive how the camera moved relative to the previous frame. This transformation is applied to a point cloud generated from the RGB frame and its depth map, which is added to a 3D map that is displayed in real time. Displaying every point would sacrifice real-time performance because of the volume of data, so only points that do not overlap with existing points are stored. The long-term visual data node also runs on every frame and checks for potential loop closures by determining whether the current pose is sufficiently close to a previous pose in history. Our system currently detects loop closures, but we do not yet implement global map optimization to correct the accumulated pose drift.
 
-### Camera Pose Extraction from Features - Short Term Visual Data
+<a id="fig-architecture"></a>
+![System architecture of the visual-SLAM pipeline](../media/SystemArchitecture.png)
+*Figure 1 – Architecture of our visual-SLAM system.*
+
+### Short Term Visual Data (Anika)
+---
+
+#### Camera Pose Extraction from Features
 Visual features on the current and previous image are detected using ORB. These features are then matched based on similarity in previous image and current image. For feature matching brute force matching is used. PnP RANSAC on the features with valid depths is used to determine the camera transformation that happened between both images using all the features. This transformation matrix can be accumelated over time to estimate the camera pose and merge RGBD data into a  global point cloud
 
+### Long Term Visual Data
+---
 
-### Loop Closure - Long Term Visual Data
+#### Loop Closure
+Loop closure checks for the camera returning to a position it has already seen. The detector first does this geometrically by comparing each new pose against the saved pose history, and a loop is flagged when the camera's world-frame position (x, y, z) comes within `CLOSURE_DIST_THRESH` of an earlier pose. The orientation of each frame is accounted for by the amount of matched features. We decided to take this approach because we will have to backtrace through images for global optimiazation anyways.
 
-The loop closure checks for a visual match between the current pose and any pose in history. It is calculted based on the euclidean distance of the x,y,z location in the world coordinate frame, but doesn't account for orientation. 
-The closure class keeps track and searches through the pose history via a Kd-tree to optimize compute time for a multi-dimension search space. However, a problem arises when the current pose automatically detects a loop closure with its previous frame. To prevent this, there are configurable values such as 
+To keep this search fast as the history grows, past ℝ³ poses are stored in a KD-tree (nanoflann), so finding the nearest earlier pose takes logarithmic time instead of a scan over every pose.
+
+The main challenge is that the camera is always close to where it just was, so its most recent poses would trigger a false loop closure on nearly every frame. We prevent this with several configurable parameters:
 
 - `DISTANCE_DELAY` to prevent checking for a loop closure until a new frame is some distance away from the previous frame
 - `IGNORE_HISTORY` that prevents the pose adding to the search tree until it is some frames away
 - `CLOSURE_DIST_THRESH` that is tuneable to set the minimum distance between poses to detect a loop closure
-- `CLOSURE_FEATURE_THRES` that is tunable to set the minimum matched features between poses to detect a loop closure. This additional steps accounts for the orientation of the pose by checking the images directly. __This method might be faster than encoding 6 dimensional values in the kd-tree.__
+- `CLOSURE_FEATURE_THRES` that is tunable to set the minimum matched features between poses to detect a loop closure. This additional steps accounts for the orientation of the pose by checking the images directly.
 
-Once a loop is detected, the slam pipeline ends...
+Once a loop is detected, the slam pipeline stops collecting additional data and begins optimization.
 
+#### Global Map Optimization
 We have not implemented global map optimization to correct accumulated pose drift. In the future, we plan to implement global map optimization using GraphSLAM. The nodes of the graph would correspond to camera poses associated with keyframes stored in the KD-tree, while the edges would represent relative transformations between poses. Intermediate poses would be calculated relative to their preceding keyframes. When a loop closure is detected and geometrically verified, global pose graph optimization would be performed using the Gauss–Newton algorithm. The optimized poses would then be used to update the graph, KD-tree, and global point cloud accordingly. 
 
 
 
 ### 3d Map Generation and Visualization
+---
  
 In order to maintain realtime performance and reduce the noise in pointclouds, some points are ommitted. These are points with invalid depth because the objects were either too far away or too close. Points that were too close to other points in the pointcloud were also ommitted. Additionally 1 pointcloud was made for every 2 valid frames. Both frames would be compared to find points that were shared in both. These points would then be averaged and displayed. This was to reduce noise. 
 Point clouds are be visualized using cloudpeek which is a lightweight external library for visualizing pointclouds in realtime. 
 
 
-## Setup
 
-1. **Install DepthAI (C++).** See
-   [Installing the DepthAI API](docs/setup.md#installing-the-depthai-api). We use `depthai-core` v3.12.1.
-2. **Camera permissions (Linux).** If you see `X_LINK_UNBOOTED` errors, see
-   [Connecting to the Camera](docs/setup.md#connecting-to-the-camera).
-3. **Other dependencies:** Eigen3, OpenCV, GLEW, GLFW, TBB, OpenGL.
-
-## Running SLAM
-Building the project:
-```bash
-cd ~/visual-inertial-slam
-cmake -S . -B build -D CMAKE_PREFIX_PATH=$HOME/.local/depthai
-cmake --build build --target slam -j$(nproc)
-```
-
-Running the project:
-```
-./build/slam
-```
-### Or watch the demo video:
-Video Link: https://youtu.be/LpiO9kqMhGA
 
 
 ## Benchmarking PnP
 
-For more in depth documentation on experiments conducted, see [`docs/Benchmarking.md`](docs/Benchmarking.md).
+Below, two figures of the measured rotational and translational drift are shown. For more in depth documentation on experiments conducted, see [`docs/Benchmarking.md`](../docs/Benchmarking.md).
 
 ### PnP Rotation Around Yaw
+<a id="fig-yaw-heatmap"></a>
+<img src="../media/benchmark/pnp_yaw_heatmap.png" alt="PnP yaw drift heatmap" width="500">
+
+*Figure 2 – Median PnP yaw drift (degrees) for turns of 30°–180°, measured at the start, at the target angle, and after returning to 0°.*
 
 ### PnP Translation Along X, Y, Z
+
+<a id="fig-translation"></a>
+<p align="center">
+  <img src="../media/benchmark/pnp_translation_x.png" alt="PnP translation along x" width="32%">
+  <img src="../media/benchmark/pnp_translation_y.png" alt="PnP translation along y" width="32%">
+  <img src="../media/benchmark/pnp_translation_z.png" alt="PnP translation along z" width="32%">
+</p>
+
+*Figure 3 – Measured PnP translation for single-axis moves along x (left), y (middle), and z (right). Red markers show the expected position at each 50 mm step; the other two axes should stay at 0.*
+
+
+
+
 
 ## Next Steps
 
 - Use a learned approach for loop closure, reduce compute time
--Try and map a larger area on the school
-- Improve frames per second of the algorithm
-Short term
+- Try and map a larger area on the school
+- Improve processing higher FPS for denser data
 - Perform global correction after loop closure
 - Incorporate IMU data (sensor fusion)
-- Removing noise
+- Noise reduction
 
 ## AI Acknowledgement
 

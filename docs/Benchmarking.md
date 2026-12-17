@@ -2,6 +2,8 @@
 
 The following tests are to benchmark OpenCV's PnP algorithm on the Luxonis device.
 
+![alt text](../media/device_frame.png)
+
 ## PnP Rotation (Yaw)
 
 I ran this test by taping an image of the unit circle to my table in a room with unique features. I started with the camera's y+ axis flat on the table (upside down) and ran `./slam`. For 10 recorded poses, I kept the camera at 0°, then rotated the camera about its **positive** yaw to the desired degree and held it there for ~20 poses. Then I undid the rotation by brining the camera back to is original position.
@@ -130,7 +132,7 @@ Given more time, I would like to perform the following test:
 
 Readings from this [commit](https://github.com/VivianMak/visual-inertial-slam/commit/6f940a27bfc122b2555476bc798a7add6034d011)
 
-First lay the camera on a flat surface and record the imu reading for the following orientations
+First lay the camera on a flat surface and record the imu reading for the following orientations.
 
 ```
 flat on table:

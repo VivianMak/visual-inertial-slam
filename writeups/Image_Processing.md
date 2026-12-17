@@ -49,7 +49,7 @@ TODO
 ### Camera Pose Extraction
 TODO
 
-### Long Term Visual Data (Vivian)
+### Long Term Visual Data
 ---
 
 ### Loop Closure
@@ -94,7 +94,7 @@ In the end, we got all parts of the pipeline working together! We were able to c
 Video Link: https://youtu.be/LpiO9kqMhGA
 
 ### Testing
-Below, two figures of the measured rotational and translational drift are shown. For more in depth documentation on experiments conducted, see [`docs/Benchmarking.md`](docs/Benchmarking.md).
+Below, two figures of the measured rotational and translational drift are shown. For more in depth documentation on experiments conducted, see [`docs/Benchmarking.md`](../docs/Benchmarking.md).
 
 <a id="fig-yaw-heatmap"></a>
 <img src="../media/benchmark/pnp_yaw_heatmap.png" alt="PnP yaw drift heatmap" width="500">
