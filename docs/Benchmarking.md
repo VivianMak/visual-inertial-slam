@@ -114,6 +114,7 @@ To plot the data, run: `python3 utils/benchmark_helper/plot_translation_error.py
 
 ### Analysis
 - The translation is accurate along the z axis, but not at all with the x and y axis
+- When isolating an axis for rotation, drift still compounds on the other two axis
 
 
 ### Additional Tests
