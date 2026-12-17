@@ -15,11 +15,17 @@ The goal of this project is to: **_Build a real-time visual-SLAM, from scratch i
 
 ## Setup
 
-1. **Install DepthAI (C++).** See
-   [Installing the DepthAI API](../docs/setup.md#installing-the-depthai-api). We use `depthai-core` v3.12.1.
+1. **Install [DepthAI](https://github.com/luxonis/depthai-core/tree/main) (C++).** It interfaces with the camera and calculates depth from the stereo cameras. See
+   [Installing the DepthAI API](docs/setup.md#installing-the-depthai-api). We use `depthai-core==v3.12.1`.
 2. **Camera permissions (Linux).** If you see `X_LINK_UNBOOTED` errors, see
-   [Connecting to the Camera](../docs/setup.md#connecting-to-the-camera).
-3. **Other dependencies:** Eigen3, OpenCV, GLEW, GLFW, TBB, OpenGL.
+   [Connecting to the Camera](docs/setup.md#connecting-to-the-camera).
+3. **Other dependencies:**
+   - [Eigen3](https://eigen.tuxfamily.org/) - linear algebra for poses and transformations
+   - [OpenCV](https://github.com/opencv/opencv) - PnP RANSAC, feature detection and matching
+   - GLEW, GLFW, OpenGL, TBB - required by CloudPeek for rendering and parallel processing
+   - [Nanoflann](https://github.com/jlblancoc/nanoflann/tree/master) - KD-tree for loop closure *(header-only, already in `include/external_lib/`)*
+   - [CloudPeek](https://github.com/Geekgineer/CloudPeek) - real-time point cloud visualization *(header-only, already in `include/external_lib/`)*
+
 
 ### Running SLAM
 ---
@@ -49,14 +55,6 @@ For this project, we used an OAK-D camera [2], which is a stereo camera that inc
 [1] Yan, Y.; Li, J.; Liu, Q.; Lv, S.; Wu, Q. RGB-D SLAM: A Review of Methods and Performance Trade-Offs for Different Requirements. Sensors 2026, 26, 3513. https://doi.org/10.3390/s26113513
 
 [2] Luxonis, “OAK-D W: Wide FOV, stereo depth camera.” Accessed: Dec. 14, 2026. [Online]. Available: https://shop.luxonis.com/products/oak-d-w
-
-
-#### External Libraries Used
-
-- [DepthAI](https://github.com/luxonis/depthai-core/tree/main) - Used for interfacing with the camera and calculating depth from the stereo camera
-- [Nanoflann](https://github.com/jlblancoc/nanoflann/tree/master) - For KD trees
-- [Cloudpeak](https://github.com/Geekgineer/CloudPeek) - for visualization of the pointclouds
-- [OpenCV](https://github.com/opencv/opencv) - for PnPRansac, Feature Detection and Matching
 
 
 ## System Architecture
@@ -127,9 +125,6 @@ Below, two figures of the measured rotational and translational drift are shown.
 </p>
 
 *Figure 3 – Measured PnP translation for single-axis moves along x (left), y (middle), and z (right). Red markers show the expected position at each 50 mm step; the other two axes should stay at 0.*
-
-
-
 
 
 ## Next Steps
