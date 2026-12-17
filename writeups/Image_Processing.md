@@ -156,3 +156,23 @@ Relevant Articles
 - https://plato.stanford.edu/entries/ethics-ai/#ScoEthAIRob
 - https://digitalcommons.calpoly.edu/cgi/viewcontent.cgi?article=1020&context=phil_fac 
 - https://link.springer.com/article/10.1007/s10586-026-06202-w
+
+
+## Responsible Usage Statement
+
+This is a student project and a **work in progress**. It is a learning prototype, not a finished or validated SLAM system. See the [Ethical Implications](writeups/Image_Processing.md#ethical-implications) section of our writeup for more discussion.
+
+#### What it can and can't do
+- Camera motion is estimated frame to frame with PnP, so the rotational and translational components' errors compound. See [benchmarking](docs/Benchmarking.md).
+- Loop closures are detected but not used to correct the map. Global map optimization is not implemented yet.
+- Points that fall outside of the Luxonis camera's depth range have invalid depth and are dropped.
+- We have only tested one OAK-D Wide camera in small, controlled indoor spaces. 
+
+#### Intended use
+
+Education, research, and experimentation. Do not use this to guide robots in any safety-critical setting, and do not present its maps or poses as ground truth. A wrong position or map could cause harm, and needs to be checked independently.
+
+#### Privacy and consent
+
+SLAM maps can reveal a space's layout, contents, and the people in it, and camera frames can capture faces, ID cards, and license plates. Only map spaces you own or have permission to record, avoid capturing people, and do not use this to map or monitor others without their knowledge. Review and remove sensitive data before sharing it.
+
