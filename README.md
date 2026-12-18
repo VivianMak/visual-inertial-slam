@@ -41,6 +41,7 @@ Video Link: https://youtu.be/LpiO9kqMhGA
 
 As shown in [Figure 1](#fig-architecture), our system uses a [Luxonis OAK-D Wide](https://shop.luxonis.com/products/oak-d-w) stereo camera, which outputs an RGB image, a corresponding depth map, and its camera intrinsic matrix. Processing is divided into three components: short-term visual data processing, long-term visual data processing, and data visualization. The short-term visual data node runs on every incoming frame. It extracts and matches features, then uses them to derive how the camera moved relative to the previous frame. This transformation is applied to a point cloud generated from the RGB frame and its depth map, which is added to a 3D map that is displayed in real time. Displaying every point would sacrifice real-time performance because of the volume of data, so only points that do not overlap with existing points are stored. The long-term visual data node also runs on every frame and checks for potential loop closures by determining whether the current pose is sufficiently close to a previous pose in history. Our system currently detects loop closures, but we do not yet implement global map optimization to correct the accumulated pose drift.
 
+**Next Step for global optimization: https://github.com/VivianMak/pose_graph_optimization_for_SLAM**
 
 ## Benchmarking PnP Drift
 
